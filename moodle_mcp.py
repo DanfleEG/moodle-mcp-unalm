@@ -111,6 +111,29 @@ def _call(function, **fields):
 
 
 @mcp.tool()
+def estado() -> dict:
+    """Comprueba la conexión con Moodle y las funciones disponibles para la cuenta."""
+    info = _call("core_webservice_get_site_info")
+    fields = ("sitename", "siteurl", "username", "release")
+    if not isinstance(info, dict) or not all(isinstance(info.get(field), str) for field in fields):
+        raise ValueError("Moodle devolvió información del sitio incompleta.")
+
+    functions = info.get("functions", [])
+    if not isinstance(functions, list) or not all(
+        isinstance(function, dict) and isinstance(function.get("name"), str) for function in functions
+    ):
+        raise ValueError("Moodle devolvió una lista de funciones no válida.")
+    available = {function["name"] for function in functions}
+    required = (
+        "core_enrol_get_users_courses",
+        "core_course_get_contents",
+        "mod_assign_get_assignments",
+        "mod_assign_save_submission",
+    )
+    return {**{field: info[field] for field in fields}, "functions": {name: name in available for name in required}}
+
+
+@mcp.tool()
 def listar_cursos() -> list[dict]:
     """Lista los cursos del usuario autenticado."""
     user = _call("core_webservice_get_site_info")
@@ -242,6 +265,12 @@ def subir_a_tarea(assign_id: int, rutas_locales: list[str]) -> str:
 
 
 def main():
+    try:
+        info = estado()
+        message = f"conectado a {info['sitename']} como {info['username']}"
+    except ValueError as error:
+        message = str(error).removeprefix("Moodle: ")
+    print("Moodle:", " ".join(message.splitlines()), file=sys.stderr, flush=True)
     mcp.run(transport="stdio")
 
 
