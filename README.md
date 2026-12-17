@@ -94,14 +94,18 @@ Cierra Claude Desktop por completo y vuelve a abrirlo.
 
 - «Usa `estado()` para comprobar la conexión con Moodle y qué funciones están habilitadas».
 - «Lista mis cursos».
-- «Descarga todo el material de Inferencia Estadística y dime qué falta en mi carpeta».
-- «Lista las tareas de Inferencia Estadística y dime cuándo vencen».
+- «Descarga todo el material de mi curso de `<nombre del curso>` y dime qué falta en mi carpeta».
+- «Lista mis tareas pendientes y dime cuándo vencen».
 
 ## Seguridad
 
 Trata el token como una sesión abierta de Moodle. Quien lo tenga puede usar los permisos que le concede el servicio móvil. Evita compartirlo en chats, capturas o repositorios. Si se expone, revócalo en **Preferencias > Claves de seguridad** si tu Moodle ofrece esa opción. Si no aparece, pide al administrador que lo revoque. Genera el reemplazo como se indica en el [paso 1](#paso-1-conecta-moodle).
 
 `subir_a_tarea` deja un borrador y reemplaza todos sus archivos por los que indiques. Incluye también los archivos anteriores que quieras conservar. La tarea debe requerir confirmación de envío. Cuando el borrador esté listo, revísalo en Moodle y pulsa **Enviar tarea**.
+
+## Contribuir
+
+Si tienes ideas para mejorar el rendimiento, la compatibilidad con otras instalaciones de Moodle o la documentación, puedes abrir un issue o un pull request en GitHub. Cada propuesta se revisa antes de integrarse.
 
 ## Licencia
 
