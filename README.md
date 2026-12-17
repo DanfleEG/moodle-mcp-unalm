@@ -8,6 +8,7 @@ Moodle MCP conecta tu aula virtual con Claude o Codex. Después de configurarlo,
 
 | Herramienta | Qué hace |
 | --- | --- |
+| `estado` | Comprueba la conexión con Moodle y qué funciones están habilitadas. |
 | `listar_cursos` | Muestra los cursos de tu cuenta. |
 | `listar_archivos` | Enumera el material de un curso por sección y actividad. |
 | `descargar` | Descarga un archivo. Si encuentra una copia idéntica, devuelve su ruta. Si el contenido difiere, guarda una copia numerada, como `apuntes (2).pdf`. |
@@ -21,7 +22,7 @@ Moodle MCP conecta tu aula virtual con Claude o Codex. Después de configurarlo,
   <img src="docs/arquitectura.png" alt="Arquitectura de Moodle MCP. Claude y Codex se conectan a un servidor local, que consulta Moodle y guarda las descargas en tu computadora.">
 </picture>
 
-Claude Code, Codex CLI y Claude Desktop se comunican con el servidor local por stdio mediante JSON-RPC. El servidor usa el token para consultar Moodle por HTTPS, guardar descargas en tu computadora y cargar archivos al borrador de una tarea. Durante la configuración inicial, `moodle-mcp-token` obtiene el token por navegador o con usuario y contraseña. Con `--guardar`, el token queda en la configuración del cliente, que lo pasa al servidor como variable de entorno.
+`moodle-mcp-setup` obtiene un token de Moodle con tu usuario y contraseña, comprueba la conexión y configura los clientes que detecta. Claude Code, Codex CLI y Claude Desktop se comunican con el servidor local mediante JSON-RPC por stdio. El servidor usa el token para consultar Moodle por HTTPS, descargar archivos y cargar borradores de tareas.
 
 ## Requisitos
 
@@ -39,19 +40,9 @@ Windows PowerShell
 powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
 ```
 
-**Comprueba que tu Moodle tiene habilitada la API móvil.** Sustituye `https://tu-moodle.edu` por la URL base de tu aula y ejecuta el comando en macOS o Linux. En Windows PowerShell, usa `curl.exe` y coloca el comando en una sola línea, quitando las barras invertidas de continuación.
+## Paso 1. Conecta Moodle
 
-```sh
-curl -fsS 'https://tu-moodle.edu/lib/ajax/service-nologin.php?info=tool_mobile_get_public_config' \
-  -H 'Content-Type: application/json' \
-  --data '[{"index":0,"methodname":"tool_mobile_get_public_config","args":{}}]'
-```
-
-Busca `"enablemobilewebservice":1` en la respuesta. Si aparece `0` o la consulta falla, pregunta al administrador de tu Moodle si el acceso móvil está disponible.
-
-## Paso 1. Conecta Moodle y registra el MCP
-
-Abre una terminal y ejecuta el comando de configuración para Claude Code, Codex CLI y Claude Desktop. Si acabas de instalar Claude Desktop, ábrelo una vez para que cree su directorio de configuración.
+Abre una terminal y ejecuta el comando de configuración. Si vas a usar [Claude Desktop](#claude-desktop), ábrelo una vez antes de ejecutar el comando.
 
 ```sh
 uvx --from git+https://github.com/DanfleEG/moodle-mcp-unalm moodle-mcp-setup
@@ -59,52 +50,17 @@ uvx --from git+https://github.com/DanfleEG/moodle-mcp-unalm moodle-mcp-setup
 
 Si eres de la UNALM, basta con presionar **Enter** cuando el comando pida `MOODLE_URL`. Para otra universidad, escribe la URL base exacta de su Moodle. Luego introduce tu usuario y tu contraseña. La contraseña se escribe sin eco.
 
-El comando verifica la conexión y registra el servidor `moodle` en los clientes que detecta. Puedes seleccionarlos con `--cliente claude`, `--cliente codex`, `--cliente desktop`, `--cliente ambos` (Claude Code y Codex CLI) o `--cliente todos` (los tres). Usa `--local-cmd RUTA` para indicar un ejecutable local.
+Reinicia Claude Code o Codex CLI, o usa `/mcp` para reconectar.
 
-Reinicia Claude Code o Codex CLI, o usa `/mcp` para reconectar. Si usas Claude Desktop, ciérralo por completo y vuelve a abrirlo. Si el registro falla en todos los clientes, el comando muestra el token para seguir el paso 2.
+Las descargas se guardan en `~/Downloads/moodle` por defecto. Para cambiar la carpeta, configura `MOODLE_DOWNLOAD_DIR` en el entorno del servidor MCP.
 
-Si prefieres iniciar sesión en el navegador, agrega `--navegador`. Confirma la URL, inicia sesión en el aula y pega el enlace completo `moodlemobile://token=…` en la terminal. En Chrome o Firefox, búscalo en el diálogo del navegador o en **F12 > Red o Consola**. Si tu aula no ofrece este flujo, usa el modo con usuario y contraseña.
+## Claude Desktop
 
-**Alternativa manual**
+Instala [Claude Desktop](https://claude.ai/download) y ábrelo una vez para que cree su configuración. Ejecuta el comando del [paso 1](#paso-1-conecta-moodle) y luego cierra Claude Desktop por completo y vuelve a abrirlo.
 
-```sh
-uvx --from git+https://github.com/DanfleEG/moodle-mcp-unalm moodle-mcp-token
-```
+Si el comando no detectó Claude Desktop, puedes agregar Moodle a mano. Cuando ningún cliente queda configurado, el comando muestra el token. En **Ajustes > Desarrollador > Editar configuración**, abre `claude_desktop_config.json` y agrega la entrada `moodle` a `mcpServers`. Sustituye `TU_TOKEN` por el token que mostró el comando y cambia `MOODLE_URL` si estudias en otra universidad.
 
-Introduce tus datos o agrega `--navegador` para iniciar sesión en el navegador. Usa el token que imprime el comando para configurar tu cliente en el paso 2.
-
-## Paso 2. Configura tu cliente
-
-Elige el cliente que usas. En los ejemplos, sustituye `https://tu-moodle.edu` por la URL base de tu aula y `TU_TOKEN` por el token del paso 1. Las descargas se guardan en `~/Downloads/moodle` por defecto. Puedes elegir otra carpeta con `MOODLE_DOWNLOAD_DIR`.
-
-### Claude Code
-
-Ejecuta ambos comandos en la terminal. El segundo debe mostrar el servidor `moodle`.
-
-```sh
-claude mcp add moodle -e MOODLE_URL=https://tu-moodle.edu -e MOODLE_TOKEN=TU_TOKEN -- uvx --from git+https://github.com/DanfleEG/moodle-mcp-unalm moodle-mcp
-claude mcp list
-```
-
-### Codex CLI
-
-```sh
-codex mcp add moodle --env MOODLE_URL=https://tu-moodle.edu --env MOODLE_TOKEN=TU_TOKEN -- uvx --from git+https://github.com/DanfleEG/moodle-mcp-unalm moodle-mcp
-codex mcp list
-```
-
-También puedes agregar este bloque en `~/.codex/config.toml`.
-
-```toml
-[mcp_servers.moodle]
-command = "uvx"
-args = ["--from", "git+https://github.com/DanfleEG/moodle-mcp-unalm", "moodle-mcp"]
-env = { MOODLE_URL = "https://tu-moodle.edu", MOODLE_TOKEN = "TU_TOKEN" }
-```
-
-### Claude Desktop (alternativa manual)
-
-En **Ajustes > Desarrollador > Editar configuración**, abre `claude_desktop_config.json` y agrega esta entrada `moodle` a `mcpServers`. Usa la ruta absoluta de `uvx`, que puedes obtener con `which uvx` en Linux o macOS, o `where uvx` en el Símbolo del sistema de Windows. En una ruta de Windows, duplica cada barra invertida en el JSON.
+Usa la ruta absoluta de `uvx`. Puedes obtenerla con `which uvx` en Linux o macOS, o con `where uvx` en el Símbolo del sistema de Windows. En una ruta de Windows, duplica cada barra invertida en el JSON.
 
 ```json
 {
@@ -113,7 +69,7 @@ En **Ajustes > Desarrollador > Editar configuración**, abre `claude_desktop_con
       "command": "/ruta/absoluta/a/uvx",
       "args": ["--from", "git+https://github.com/DanfleEG/moodle-mcp-unalm", "moodle-mcp"],
       "env": {
-        "MOODLE_URL": "https://tu-moodle.edu",
+        "MOODLE_URL": "https://aula.lamolina.edu.pe",
         "MOODLE_TOKEN": "TU_TOKEN"
       }
     }
@@ -123,14 +79,15 @@ En **Ajustes > Desarrollador > Editar configuración**, abre `claude_desktop_con
 
 Cierra Claude Desktop por completo y vuelve a abrirlo.
 
-### Solución de problemas
+## Solución de problemas
 
-| Error | Qué hacer |
+| Situación | Qué hacer |
 | --- | --- |
+| Otra universidad | El Moodle debe tener habilitada la app móvil. |
 | No se pudo conectar con el servidor | Revisa el dominio en `MOODLE_URL` y comprueba que el aula abra en el navegador. |
 | URL inválida o HTTP 404 en `server.php` | Usa la URL base de Moodle con `http://` o `https://`. Incluye la subcarpeta de instalación si existe y quita rutas de cursos o de inicio de sesión. |
 | Se agotó el tiempo de espera | Comprueba que el aula responda en el navegador y vuelve a intentarlo. |
-| `invalidtoken` o token vencido | Ejecuta `uvx --from git+https://github.com/DanfleEG/moodle-mcp-unalm moodle-mcp-setup` para generar otro token y actualizar la configuración. |
+| `invalidtoken` o token vencido | Repite el [paso 1](#paso-1-conecta-moodle) para generar otro token y actualizar la configuración. |
 | `enablewsdescription`, `servicenotavailable` o HTTP 403 en `server.php` sin detalle | Pide al administrador que revise si está habilitado el acceso desde la app móvil. |
 
 ## Ejemplos
@@ -142,7 +99,7 @@ Cierra Claude Desktop por completo y vuelve a abrirlo.
 
 ## Seguridad
 
-Trata el token como una sesión abierta de Moodle. Quien lo tenga puede usar los permisos que le concede el servicio móvil. Evita compartirlo en chats, capturas o repositorios. Si se expone, revócalo en **Preferencias > Claves de seguridad** si tu Moodle ofrece esa opción. Si no aparece, pide al administrador que lo revoque. Genera el reemplazo como se indica en el [paso 1](#paso-1-conecta-moodle-y-registra-el-mcp).
+Trata el token como una sesión abierta de Moodle. Quien lo tenga puede usar los permisos que le concede el servicio móvil. Evita compartirlo en chats, capturas o repositorios. Si se expone, revócalo en **Preferencias > Claves de seguridad** si tu Moodle ofrece esa opción. Si no aparece, pide al administrador que lo revoque. Genera el reemplazo como se indica en el [paso 1](#paso-1-conecta-moodle).
 
 `subir_a_tarea` deja un borrador y reemplaza todos sus archivos por los que indiques. Incluye también los archivos anteriores que quieras conservar. La tarea debe requerir confirmación de envío. Cuando el borrador esté listo, revísalo en Moodle y pulsa **Enviar tarea**.
 
