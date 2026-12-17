@@ -58,7 +58,7 @@ Las descargas se guardan en `~/Downloads/moodle` por defecto. Para cambiar la ca
 
 Instala [Claude Desktop](https://claude.ai/download) y ábrelo una vez para que cree su configuración. Ejecuta el comando del [paso 1](#paso-1-conecta-moodle) y luego cierra Claude Desktop por completo y vuelve a abrirlo.
 
-Si el comando no detectó Claude Desktop, puedes agregar Moodle a mano. Cuando ningún cliente queda configurado, el comando muestra el token. En **Ajustes > Desarrollador > Editar configuración**, abre `claude_desktop_config.json` y agrega la entrada `moodle` a `mcpServers`. Sustituye `TU_TOKEN` por el token que mostró el comando y cambia `MOODLE_URL` si estudias en otra universidad.
+Si el comando no detectó Claude Desktop, ábrelo una vez para que cree su configuración y repite el [paso 1](#paso-1-conecta-moodle) para que lo detecte. Solo si el comando muestra el token porque ningún cliente quedó configurado, agrega Moodle a mano con el siguiente JSON. En **Ajustes > Desarrollador > Editar configuración**, abre `claude_desktop_config.json` y agrega la entrada `moodle` a `mcpServers`. Sustituye `TU_TOKEN` por el token que mostró el comando y cambia `MOODLE_URL` si estudias en otra universidad.
 
 Usa la ruta absoluta de `uvx`. Puedes obtenerla con `which uvx` en Linux o macOS, o con `where uvx` en el Símbolo del sistema de Windows. En una ruta de Windows, duplica cada barra invertida en el JSON.
 
