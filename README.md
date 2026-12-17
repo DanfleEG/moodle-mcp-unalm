@@ -48,6 +48,12 @@ powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | ie
 
 Si usas [Claude Desktop](#claude-desktop), ábrelo una vez para que cree su configuración y luego ciérralo por completo. En Windows, elige **Salir** en el icono junto al reloj. Mientras está abierto, Claude Desktop reescribe su configuración.
 
+En Windows, también puedes usar este comando de PowerShell. Cierra Claude Desktop sin afectar Claude Code si el ejecutable de Claude Code está en `\.local\bin\`.
+
+```powershell
+Get-Process claude -ErrorAction SilentlyContinue | Where-Object { $_.Path -notlike "*\.local\bin\*" } | Stop-Process -Force
+```
+
 Abre una terminal y ejecuta el comando de configuración.
 
 ```sh
@@ -98,7 +104,7 @@ Abre Claude Desktop cuando termine la configuración. Si lo abriste para editarl
 | `invalidtoken` o token vencido | Repite el [paso 1](#paso-1-conecta-moodle) para generar otro token y actualizar la configuración. |
 | `enablewsdescription`, `servicenotavailable` o HTTP 403 en `server.php` sin detalle | Pide al administrador que revise si está habilitado el acceso desde la app móvil. |
 | `Git executable not found` | Instala Git con `winget install --id Git.Git -e`, abre una terminal nueva y repite el [paso 1](#paso-1-conecta-moodle). |
-| Moodle no aparece en Claude Desktop | Cierra Claude Desktop por completo y vuelve a abrirlo. En Windows, elige **Salir** en el icono junto al reloj, porque cerrar la ventana no basta. Si Moodle sigue sin aparecer, repite el [paso 1](#paso-1-conecta-moodle) y sigue la guía si el comando la muestra. En Windows, el registro está en `%LOCALAPPDATA%\Claude\Logs\mcp.log`. |
+| Moodle no aparece en Claude Desktop | Cierra Claude Desktop por completo y vuelve a abrirlo. En Windows, elige **Salir** en el icono junto al reloj o usa el comando de PowerShell del [paso 1](#paso-1-conecta-moodle). Cerrar la ventana con la X deja la app abierta en la bandeja. Si Moodle sigue sin aparecer, repite el paso 1 y sigue la guía si el comando la muestra. En Windows, el registro está en `%LOCALAPPDATA%\Claude\Logs\mcp.log`. |
 
 ## Ejemplos
 
