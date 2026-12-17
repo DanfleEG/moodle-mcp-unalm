@@ -1,6 +1,6 @@
 # moodle-mcp-unalm
 
-> **Proyecto educativo y sin fines de lucro.** Lo hizo un estudiante de la UNALM para aprender sobre MCP y para facilitar el estudio con IA. No se cobra nada ni se busca lucrar con él.
+> **Proyecto educativo y sin fines de lucro.** Lo hice aprender sobre MCP y para facilitar el estudio con IA. No se cobra nada ni se busca lucrar con él.
 >
 > **No es un proyecto oficial** de la Universidad Nacional Agraria La Molina ni está afiliado a ella. Usa solo la API pública de Moodle con tu propia cuenta, y funciona con cualquier Moodle que tenga activada la API móvil.
 
