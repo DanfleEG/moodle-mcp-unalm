@@ -244,12 +244,15 @@ def test_setup_detects_desktop_and_creates_private_config(setup_mocks, desktop_d
         assert stat.S_IMODE(config.stat().st_mode) == 0o600
     out, err = capsys.readouterr()
     assert FAKE_TOKEN not in out + err
-    assert err == f"Moodle configurado en Claude Desktop: {config}\n"
+    assert err.splitlines() == [
+        f"Moodle configurado en Claude Desktop: {config}",
+        "Abre Claude Desktop de nuevo.",
+    ]
 
 
 @pytest.mark.parametrize("selection, cli_clients", [("desktop", ()), ("todos", ("claude", "codex"))])
 def test_setup_updates_only_moodle_with_local_executable(
-    setup_mocks, desktop_dir, tmp_path, monkeypatch, selection, cli_clients,
+    setup_mocks, desktop_dir, tmp_path, monkeypatch, capsys, selection, cli_clients,
 ):
     desktop_dir.mkdir()
     config = desktop_dir / "claude_desktop_config.json"
@@ -268,6 +271,11 @@ def test_setup_updates_only_moodle_with_local_executable(
 
     setup_mocks.which.assert_not_called()
     assert [entry.args[0] for entry in setup_mocks.save.call_args_list] == list(cli_clients)
+    out, err = capsys.readouterr()
+    assert "Abre Claude Desktop de nuevo." in err
+    assert ("Reinicia el cliente o usa /mcp para reconectar." in err) == bool(cli_clients)
+    assert "¿También usas Claude Desktop?" not in err
+    assert not out
     assert json.loads(config.read_text(encoding="utf-8")) == {
         "preferences": {"theme": "dark"},
         "mcpServers": {"otro": other_server, "moodle-unalm": {

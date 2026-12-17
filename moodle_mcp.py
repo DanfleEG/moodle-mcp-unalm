@@ -531,13 +531,15 @@ def setup_main():
             clients.append("desktop")
     command = _server_command(args.local_cmd)
     saved = [_save_token(client, url, token, command) for client in clients if client != "desktop"]
-    if "desktop" in clients and _save_desktop_token(desktop_dir, url, token, command, args.local_cmd):
-        return
-    if not any(saved):
+    desktop_saved = "desktop" in clients and _save_desktop_token(desktop_dir, url, token, command, args.local_cmd)
+    if not desktop_saved and not any(saved):
         _print_desktop_guide(url, token, command, args.local_cmd)
         return
-    print("Reinicia el cliente o usa /mcp para reconectar.", file=sys.stderr)
-    if args.cliente not in ("claude", "codex", "ambos"):
+    if desktop_saved:
+        print("Abre Claude Desktop de nuevo.", file=sys.stderr)
+    if any(saved):
+        print("Reinicia el cliente o usa /mcp para reconectar.", file=sys.stderr)
+    if not desktop_saved and args.cliente not in ("claude", "codex", "ambos"):
         print("¿También usas Claude Desktop? (s/N): ", end="", file=sys.stderr, flush=True)
         try:
             answer = input().strip().lower()
