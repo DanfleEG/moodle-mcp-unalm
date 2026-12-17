@@ -48,7 +48,7 @@ powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | ie
 
 Si usas [Claude Desktop](#claude-desktop), ábrelo una vez para que cree su configuración y luego ciérralo por completo. En Windows, elige **Salir** en el icono junto al reloj. Mientras está abierto, Claude Desktop reescribe su configuración.
 
-En Windows, también puedes usar este comando de PowerShell. Cierra Claude Desktop sin afectar Claude Code si el ejecutable de Claude Code está en `\.local\bin\`.
+En Windows, también puedes usar este comando de PowerShell. Cierra Claude Desktop sin cerrar Claude Code:
 
 ```powershell
 Get-Process claude -ErrorAction SilentlyContinue | Where-Object { $_.Path -notlike "*\.local\bin\*" } | Stop-Process -Force
@@ -68,7 +68,7 @@ Las descargas se guardan en `~/Downloads/moodle` por defecto. Para cambiar la ca
 
 ## Claude Desktop
 
-Si aún no lo tienes, instala [Claude Desktop](https://claude.ai/download). El comando del [paso 1](#paso-1-conecta-moodle) lo configura automáticamente. Si ya configuró Claude Code, primero pregunta «¿También usas Claude Desktop? (s/N)». Responde `s` para configurar Claude Desktop.
+Si aún no lo tienes, instala [Claude Desktop](https://claude.ai/download). El comando del [paso 1](#paso-1-conecta-moodle) lo configura automáticamente. Si no lo detecta pero sí configuró Claude Code, pregunta «¿También usas Claude Desktop? (s/N)»; responde `s` para ver la guía.
 
 Si el comando no puede configurar Claude Desktop, muestra una guía con el bloque JSON listo para pegar, con tu token de Moodle. Abre **Ajustes > Desarrollador > Editar configuración** y sigue la guía para agregar la entrada `moodle-unalm` a `mcpServers`.
 
