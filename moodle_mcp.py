@@ -1,15 +1,19 @@
 import argparse
 import base64
 import hashlib
+import json
 import logging
 import os
 import re
 import secrets
+import shutil
 import subprocess
 import sys
+import threading
 import webbrowser
 from getpass import getpass
 from pathlib import Path, PureWindowsPath
+from tempfile import NamedTemporaryFile
 from urllib.parse import quote, quote_plus, unquote, urlencode
 
 import httpx
@@ -18,6 +22,7 @@ from mcp.server.fastmcp import FastMCP
 logging.getLogger("httpx").setLevel(logging.WARNING)
 
 mcp = FastMCP("Moodle")
+DEFAULT_URL = "https://aula.lamolina.edu.pe"
 
 
 def _site_url(value):
@@ -41,18 +46,43 @@ def _config():
 def _request(method, url, **kwargs):
     try:
         return httpx.request(method, url, timeout=60, follow_redirects=False, **kwargs)
-    except (httpx.HTTPError, httpx.InvalidURL):
-        raise ValueError("No se pudo conectar con Moodle.") from None
+    except (httpx.InvalidURL, httpx.UnsupportedProtocol):
+        raise ValueError("MOODLE_URL no es válida. Usa la URL base HTTP(S) de Moodle.") from None
+    except httpx.TimeoutException:
+        raise ValueError("Se agotó el tiempo de espera de Moodle. Inténtalo de nuevo.") from None
+    except httpx.ConnectError:
+        host = httpx.URL(url).host
+        raise ValueError(f"No se pudo conectar con {host}. Revisa MOODLE_URL.") from None
+    except httpx.HTTPError:
+        raise ValueError("Falló la comunicación con Moodle.") from None
 
 
 def _check_response(response, body, *secrets):
-    if isinstance(body, dict) and ("exception" in body or "error" in body):
+    if isinstance(body, dict) and ("exception" in body or "error" in body or body.get("errorcode")):
+        code = str(body.get("errorcode") or "")
         message = str(body.get("message") or body.get("error") or body.get("exception") or "Error del servicio.")
+        detail = f"{message} {body.get('debuginfo', '')}".lower()
+        message = f"Moodle ({code}): {message}" if code else f"Moodle: {message}"
         for secret in secrets:
             if secret:
                 for variant in sorted({secret, quote(secret, safe=""), quote_plus(secret)}, key=len, reverse=True):
                     message = message.replace(variant, "[oculto]")
-        raise ValueError(f"Moodle: {message}")
+        if code in ("invalidtoken", "expiredtoken", "tokenexpired") or (
+            code == "accessexception" and (
+                "token expired" in detail or "session not found or expired" in detail
+            )
+        ):
+            message += (
+                " Genera uno nuevo con: "
+                "uvx --from git+https://github.com/DanfleEG/moodle-mcp-unalm moodle-mcp-setup"
+            )
+        elif code in ("enablewsdescription", "servicenotavailable") or (
+            code == "accessexception" and (
+                "web services are not enabled" in detail or "web service is not available" in detail
+            )
+        ):
+            message += " El administrador de Moodle debe habilitar el acceso desde la app móvil."
+        raise ValueError(message)
     if not response.is_success:
         raise ValueError(f"Moodle respondió con HTTP {response.status_code}.")
 
@@ -69,11 +99,45 @@ def _json(response, *secrets):
 
 def _call(function, **fields):
     url, token = _config()
+    return _call_with_token(url, token, function, **fields)
+
+
+def _call_with_token(url, token, function, /, **fields):
     response = _request(
         "POST", f"{url}/webservice/rest/server.php",
         data={"wstoken": token, "wsfunction": function, "moodlewsrestformat": "json", **fields},
     )
+    if response.status_code == 404:
+        raise ValueError("Moodle respondió con HTTP 404 en server.php. Comprueba que MOODLE_URL sea la URL base de Moodle.")
+    if response.status_code == 403 and not response.content.strip():
+        raise ValueError(
+            "Moodle respondió con HTTP 403 en server.php. "
+            "Pide al administrador que compruebe si el acceso desde la app móvil está habilitado."
+        )
     return _json(response, token)
+
+
+@mcp.tool()
+def estado() -> dict:
+    """Comprueba la conexión con Moodle y las funciones disponibles para la cuenta."""
+    info = _call("core_webservice_get_site_info")
+    fields = ("sitename", "siteurl", "username", "release")
+    if not isinstance(info, dict) or not all(isinstance(info.get(field), str) for field in fields):
+        raise ValueError("Moodle devolvió información del sitio incompleta.")
+
+    functions = info.get("functions", [])
+    if not isinstance(functions, list) or not all(
+        isinstance(function, dict) and isinstance(function.get("name"), str) for function in functions
+    ):
+        raise ValueError("Moodle devolvió una lista de funciones no válida.")
+    available = {function["name"] for function in functions}
+    required = (
+        "core_enrol_get_users_courses",
+        "core_course_get_contents",
+        "mod_assign_get_assignments",
+        "mod_assign_save_submission",
+    )
+    return {**{field: info[field] for field in fields}, "functions": {name: name in available for name in required}}
 
 
 @mcp.tool()
@@ -207,7 +271,17 @@ def subir_a_tarea(assign_id: int, rutas_locales: list[str]) -> str:
     return "Borrador guardado. Revisa la tarea en Moodle y confirma la entrega en la web."
 
 
+def _report_startup_status():
+    try:
+        info = estado()
+        message = f"conectado a {info['sitename']} como {info['username']}"
+    except ValueError as error:
+        message = str(error).removeprefix("Moodle: ")
+    print("Moodle:", " ".join(message.splitlines()), file=sys.stderr, flush=True)
+
+
 def main():
+    threading.Thread(target=_report_startup_status, daemon=True).start()
     mcp.run(transport="stdio")
 
 
@@ -284,17 +358,80 @@ def _save_token(client, url, token, command):
     return True
 
 
-def token_main():
-    parser = argparse.ArgumentParser(description="Obtén un token de Moodle.")
-    parser.add_argument("--navegador", action="store_true", help="inicia sesión en el navegador")
-    parser.add_argument("--guardar", choices=("claude", "codex", "ambos"), help="configura el cliente MCP")
-    parser.add_argument("--local-cmd", metavar="RUTA", help="usa este ejecutable local en vez de uvx")
-    args = parser.parse_args()
+def _desktop_config_dir():
+    if sys.platform == "darwin":
+        return Path.home() / "Library" / "Application Support" / "Claude"
+    if sys.platform == "win32":
+        appdata = os.environ.get("APPDATA")
+        return Path(appdata) / "Claude" if appdata else None
+    if sys.platform.startswith("linux"):
+        return Path.home() / ".config" / "Claude"
+    return None
+
+
+def _reject_json_constant(value):
+    raise ValueError(f"Constante JSON no válida: {value}")
+
+
+def _save_desktop_token(directory, url, token, command, local_cmd):
+    if directory is None or not directory.is_dir():
+        print("No se encontró el directorio de configuración de Claude Desktop.", file=sys.stderr)
+        return False
+
+    config_path = directory / "claude_desktop_config.json"
     try:
-        print("MOODLE_URL: ", end="", file=sys.stderr, flush=True)
-        supplied_url = input().strip().rstrip("/")
+        try:
+            config = json.loads(
+                config_path.read_text(encoding="utf-8-sig"), parse_constant=_reject_json_constant,
+            )
+        except FileNotFoundError:
+            config = {}
+        if not isinstance(config, dict) or not isinstance(config.get("mcpServers", {}), dict):
+            raise ValueError
+
+        executable = local_cmd or shutil.which(command[0])
+        if not executable:
+            print("No se encontró uvx para Claude Desktop. Usa --local-cmd RUTA.", file=sys.stderr)
+            return False
+        config.setdefault("mcpServers", {})["moodle"] = {
+            "command": os.path.abspath(os.path.expanduser(executable)),
+            "args": command[1:],
+            "env": {"MOODLE_URL": url, "MOODLE_TOKEN": token},
+        }
+        contents = json.dumps(config, indent=2, allow_nan=False) + "\n"
+        temporary_path = None
+        try:
+            with NamedTemporaryFile(mode="w", encoding="utf-8", dir=directory, delete=False) as temporary:
+                temporary_path = Path(temporary.name)
+                temporary.write(contents)
+            temporary_path.replace(config_path)
+        finally:
+            if temporary_path is not None:
+                temporary_path.unlink(missing_ok=True)
+    except ValueError:
+        print("claude_desktop_config.json no es un JSON de configuración válido. Revisa el archivo.", file=sys.stderr)
+        return False
+    except OSError:
+        print("No se pudo guardar la configuración de Claude Desktop.", file=sys.stderr)
+        return False
+    print("Moodle configurado en Claude Desktop.", file=sys.stderr)
+    return True
+
+
+def _login_parser(description, client_option, client_help, choices=("claude", "codex", "ambos")):
+    parser = argparse.ArgumentParser(description=description)
+    parser.add_argument("--navegador", action="store_true", help="inicia sesión en el navegador")
+    parser.add_argument(client_option, choices=choices, help=client_help)
+    parser.add_argument("--local-cmd", metavar="RUTA", help="usa este ejecutable local en vez de uvx")
+    return parser
+
+
+def _prompt_login(navegador):
+    try:
+        print(f"MOODLE_URL [{DEFAULT_URL}]: ", end="", file=sys.stderr, flush=True)
+        supplied_url = (input().strip() or DEFAULT_URL).rstrip("/")
         url = _site_url(supplied_url)
-        if args.navegador:
+        if navegador:
             try:
                 token = _browser_token(url, supplied_url)
             except (ValueError, EOFError, OSError, webbrowser.Error) as error:
@@ -303,12 +440,69 @@ def token_main():
             token = _password_token(url)
     except ValueError as error:
         raise SystemExit(str(error)) from None
+    return url, token
 
-    clients = ("claude", "codex") if args.guardar == "ambos" else (args.guardar,) if args.guardar else ()
-    command = (
-        [args.local_cmd] if args.local_cmd else
-        ["uvx", "--from", "git+https://github.com/DanfleEG/moodle-mcp-unalm", "moodle-mcp"]
-    )
+
+def _selected_clients(selection):
+    if selection == "todos":
+        return ("claude", "codex", "desktop")
+    if selection == "ambos":
+        return ("claude", "codex")
+    return (selection,) if selection else ()
+
+
+def _server_command(local_cmd):
+    if local_cmd:
+        return [local_cmd]
+    return ["uvx", "--from", "git+https://github.com/DanfleEG/moodle-mcp-unalm", "moodle-mcp"]
+
+
+def token_main():
+    parser = _login_parser("Obtén un token de Moodle.", "--guardar", "configura el cliente MCP")
+    args = parser.parse_args()
+    url, token = _prompt_login(args.navegador)
+    command = _server_command(args.local_cmd)
+    clients = _selected_clients(args.guardar)
     saved = [_save_token(client, url, token, command) for client in clients]
     if not saved or not all(saved):
         print(token)
+
+
+def setup_main():
+    parser = _login_parser(
+        "Conecta Moodle y configura el MCP.", "--cliente", "elige el cliente MCP",
+        choices=("claude", "codex", "desktop", "ambos", "todos"),
+    )
+    args = parser.parse_args()
+    url, token = _prompt_login(args.navegador)
+    try:
+        site = _call_with_token(url, token, "core_webservice_get_site_info")
+        if not isinstance(site, dict) or not all(
+            isinstance(site.get(key), str) and site[key].strip() for key in ("sitename", "username")
+        ):
+            raise ValueError("Moodle no devolvió el nombre del sitio y el usuario.")
+    except ValueError as error:
+        raise SystemExit(str(error)) from None
+    print(f"Conectado a {site['sitename']} como {site['username']}", flush=True)
+
+    clients = _selected_clients(args.cliente)
+    desktop_dir = _desktop_config_dir() if not clients or "desktop" in clients else None
+    if not clients:
+        clients = [client for client in ("claude", "codex") if shutil.which(client)]
+        if desktop_dir is not None and desktop_dir.is_dir():
+            clients.append("desktop")
+    command = _server_command(args.local_cmd)
+    saved = [
+        _save_desktop_token(desktop_dir, url, token, command, args.local_cmd)
+        if client == "desktop" else _save_token(client, url, token, command)
+        for client in clients
+    ]
+    if not any(saved):
+        if not clients:
+            print("No se encontró Claude Code, Codex CLI ni Claude Desktop.", file=sys.stderr)
+        print("No compartas este token", file=sys.stderr, flush=True)
+        print(token, flush=True)
+    if not clients or any(client in clients for client in ("claude", "codex")):
+        print("Reinicia el cliente o usa /mcp para reconectar.", file=sys.stderr)
+    if "desktop" in clients:
+        print("Cierra Claude Desktop por completo y vuelve a abrirlo.", file=sys.stderr)
