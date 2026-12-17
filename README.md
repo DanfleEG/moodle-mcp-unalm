@@ -133,6 +133,7 @@ Cierra Claude Desktop por completo y vuelve a abrirlo. Si la app no encuentra `u
 
 ## Ejemplos
 
+- «Usa `estado()` para comprobar la conexión con Moodle y qué funciones están habilitadas».
 - «Lista mis cursos».
 - «Descarga todo el material de Inferencia Estadística y dime qué falta en mi carpeta».
 - «Lista las tareas de Inferencia Estadística y dime cuándo vencen».
