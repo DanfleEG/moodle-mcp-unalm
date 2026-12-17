@@ -125,7 +125,9 @@ def test_empty_url_uses_unalm_default(setup_mocks, monkeypatch, capsys, entry):
     entry()
 
     setup_mocks.password.assert_called_once_with(moodle_mcp.DEFAULT_URL)
-    assert f"MOODLE_URL [{moodle_mcp.DEFAULT_URL}]: " in capsys.readouterr().err
+    assert capsys.readouterr().err.startswith(
+        f"URL de Moodle (Enter = UNALM, {moodle_mcp.DEFAULT_URL}): "
+    )
 
 
 @pytest.mark.parametrize("platform, subdirectory", [
@@ -151,7 +153,7 @@ def test_setup_detects_desktop_and_creates_private_config(setup_mocks, desktop_d
     setup_mocks.save.assert_not_called()
     config = desktop_dir / "claude_desktop_config.json"
     assert json.loads(config.read_text(encoding="utf-8")) == {
-        "mcpServers": {"moodle": {
+        "mcpServers": {"moodle-unalm": {
             "command": str(uvx), "args": SERVER_COMMAND[1:],
             "env": {"MOODLE_URL": SITE_URL, "MOODLE_TOKEN": FAKE_TOKEN},
         }},
@@ -172,7 +174,7 @@ def test_setup_updates_only_moodle_with_local_executable(
     other_server = {"command": "otro-servidor"}
     config.write_text(json.dumps({
         "preferences": {"theme": "dark"},
-        "mcpServers": {"otro": other_server, "moodle": {"command": "anterior"}},
+        "mcpServers": {"otro": other_server, "moodle-unalm": {"command": "anterior"}},
     }), encoding="utf-8")
     executable = tmp_path / "bin local" / "moodle-mcp"
     monkeypatch.chdir(tmp_path)
@@ -186,7 +188,7 @@ def test_setup_updates_only_moodle_with_local_executable(
     assert [entry.args[0] for entry in setup_mocks.save.call_args_list] == list(cli_clients)
     assert json.loads(config.read_text(encoding="utf-8")) == {
         "preferences": {"theme": "dark"},
-        "mcpServers": {"otro": other_server, "moodle": {
+        "mcpServers": {"otro": other_server, "moodle-unalm": {
             "command": str(executable), "args": [],
             "env": {"MOODLE_URL": SITE_URL, "MOODLE_TOKEN": FAKE_TOKEN},
         }},

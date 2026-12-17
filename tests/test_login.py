@@ -34,14 +34,14 @@ def test_guardar_ambos_builds_cli_arguments(monkeypatch, capsys):
         token_main()
     quiet = {"stdout": -3, "stderr": -3}
     assert run.call_args_list == [
-        call(["claude", "mcp", "get", "moodle"], **quiet),
-        call(["claude", "mcp", "remove", "moodle", "--scope", "user"], **quiet),
-        call(["claude", "mcp", "add", "moodle", "--scope", "user",
+        call(["claude", "mcp", "get", "moodle-unalm"], **quiet),
+        call(["claude", "mcp", "remove", "moodle-unalm", "--scope", "user"], **quiet),
+        call(["claude", "mcp", "add", "moodle-unalm", "--scope", "user",
               "-e", f"MOODLE_URL={url}", "-e", "MOODLE_TOKEN=fake-token", "--", executable],
              check=True, **quiet),
-        call(["codex", "mcp", "get", "moodle"], **quiet),
-        call(["codex", "mcp", "remove", "moodle"], **quiet),
-        call(["codex", "mcp", "add", "moodle",
+        call(["codex", "mcp", "get", "moodle-unalm"], **quiet),
+        call(["codex", "mcp", "remove", "moodle-unalm"], **quiet),
+        call(["codex", "mcp", "add", "moodle-unalm",
               "--env", f"MOODLE_URL={url}", "--env", "MOODLE_TOKEN=fake-token", "--", executable],
              check=True, **quiet),
     ]
