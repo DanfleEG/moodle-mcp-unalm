@@ -1,3 +1,6 @@
+import json
+import os
+import stat
 from unittest.mock import Mock, call
 
 import httpx
@@ -15,7 +18,14 @@ SERVER_COMMAND = [
 
 
 @pytest.fixture
-def setup_mocks(monkeypatch):
+def desktop_dir(monkeypatch, tmp_path):
+    directory = tmp_path / "Claude"
+    monkeypatch.setattr(moodle_mcp, "_desktop_config_dir", lambda: directory)
+    return directory
+
+
+@pytest.fixture
+def setup_mocks(monkeypatch, desktop_dir):
     mocks = Mock()
     mocks.password.return_value = FAKE_TOKEN
     mocks.browser.return_value = FAKE_TOKEN
@@ -72,7 +82,8 @@ def test_setup_detects_clients_and_only_prints_token_if_none_save(setup_mocks, c
     ("codex", ("codex",)),
     ("ambos", ("claude", "codex")),
 ])
-def test_setup_browser_and_explicit_clients(setup_mocks, monkeypatch, selection, clients):
+def test_setup_browser_and_explicit_clients(setup_mocks, desktop_dir, monkeypatch, selection, clients):
+    desktop_dir.mkdir()
     executable = "/ruta con espacios/moodle-mcp"
     monkeypatch.setattr(
         "sys.argv", ["moodle-mcp-setup", "--navegador", "--cliente", selection, "--local-cmd", executable],
@@ -86,6 +97,7 @@ def test_setup_browser_and_explicit_clients(setup_mocks, monkeypatch, selection,
     assert setup_mocks.save.call_args_list == [
         call(client, SITE_URL, FAKE_TOKEN, [executable]) for client in clients
     ]
+    assert not list(desktop_dir.iterdir())
 
 
 @pytest.mark.parametrize("body, message", [
@@ -103,3 +115,111 @@ def test_setup_rejects_unverified_token(setup_mocks, capsys, body, message):
     out, err = capsys.readouterr()
     assert not out
     assert FAKE_TOKEN not in err + str(error.value)
+
+
+@pytest.mark.parametrize("entry", [moodle_mcp.setup_main, moodle_mcp.token_main])
+def test_empty_url_uses_unalm_default(setup_mocks, monkeypatch, capsys, entry):
+    monkeypatch.setattr("sys.argv", [entry.__name__])
+    monkeypatch.setattr("builtins.input", lambda: "")
+
+    entry()
+
+    setup_mocks.password.assert_called_once_with(moodle_mcp.DEFAULT_URL)
+    assert f"MOODLE_URL [{moodle_mcp.DEFAULT_URL}]: " in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("platform, subdirectory", [
+    ("linux", ".config/Claude"),
+    ("darwin", "Library/Application Support/Claude"),
+    ("win32", "AppData/Claude"),
+])
+def test_desktop_config_path(monkeypatch, tmp_path, platform, subdirectory):
+    monkeypatch.setattr(moodle_mcp.sys, "platform", platform)
+    monkeypatch.setattr(moodle_mcp.Path, "home", lambda: tmp_path)
+    monkeypatch.setenv("APPDATA", str(tmp_path / "AppData"))
+
+    assert moodle_mcp._desktop_config_dir() == tmp_path / subdirectory
+
+
+def test_setup_detects_desktop_and_creates_private_config(setup_mocks, desktop_dir, tmp_path, capsys):
+    desktop_dir.mkdir()
+    uvx = tmp_path / "bin" / "uvx"
+    setup_mocks.which.side_effect = lambda command: str(uvx) if command == "uvx" else None
+
+    moodle_mcp.setup_main()
+
+    setup_mocks.save.assert_not_called()
+    config = desktop_dir / "claude_desktop_config.json"
+    assert json.loads(config.read_text(encoding="utf-8")) == {
+        "mcpServers": {"moodle": {
+            "command": str(uvx), "args": SERVER_COMMAND[1:],
+            "env": {"MOODLE_URL": SITE_URL, "MOODLE_TOKEN": FAKE_TOKEN},
+        }},
+    }
+    if os.name == "posix":
+        assert stat.S_IMODE(config.stat().st_mode) == 0o600
+    out, err = capsys.readouterr()
+    assert FAKE_TOKEN not in out + err
+    assert "Cierra Claude Desktop por completo y vuelve a abrirlo." in err
+
+
+@pytest.mark.parametrize("selection, cli_clients", [("desktop", ()), ("todos", ("claude", "codex"))])
+def test_setup_updates_only_moodle_with_local_executable(
+    setup_mocks, desktop_dir, tmp_path, monkeypatch, selection, cli_clients,
+):
+    desktop_dir.mkdir()
+    config = desktop_dir / "claude_desktop_config.json"
+    other_server = {"command": "otro-servidor"}
+    config.write_text(json.dumps({
+        "preferences": {"theme": "dark"},
+        "mcpServers": {"otro": other_server, "moodle": {"command": "anterior"}},
+    }), encoding="utf-8")
+    executable = tmp_path / "bin local" / "moodle-mcp"
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr("sys.argv", [
+        "moodle-mcp-setup", "--cliente", selection, "--local-cmd", str(executable.relative_to(tmp_path)),
+    ])
+
+    moodle_mcp.setup_main()
+
+    setup_mocks.which.assert_not_called()
+    assert [entry.args[0] for entry in setup_mocks.save.call_args_list] == list(cli_clients)
+    assert json.loads(config.read_text(encoding="utf-8")) == {
+        "preferences": {"theme": "dark"},
+        "mcpServers": {"otro": other_server, "moodle": {
+            "command": str(executable), "args": [],
+            "env": {"MOODLE_URL": SITE_URL, "MOODLE_TOKEN": FAKE_TOKEN},
+        }},
+    }
+
+
+@pytest.mark.parametrize("contents", [b'{"incompleto":', b'{"mcpServers": []}', b'{"mcpServers": {"moodle": NaN}}'])
+def test_setup_leaves_invalid_desktop_config_untouched(setup_mocks, desktop_dir, monkeypatch, capsys, contents):
+    desktop_dir.mkdir()
+    config = desktop_dir / "claude_desktop_config.json"
+    config.write_bytes(contents)
+    monkeypatch.setattr("sys.argv", ["moodle-mcp-setup", "--cliente", "desktop"])
+
+    moodle_mcp.setup_main()
+
+    assert config.read_bytes() == contents
+    assert list(desktop_dir.iterdir()) == [config]
+    out, err = capsys.readouterr()
+    assert "claude_desktop_config.json no es un JSON de configuración válido" in err
+    assert "No compartas este token" in err
+    assert FAKE_TOKEN in out
+
+
+@pytest.mark.parametrize("directory_exists", [True, False])
+def test_setup_desktop_requires_config_dir_and_uvx(setup_mocks, desktop_dir, monkeypatch, capsys, directory_exists):
+    if directory_exists:
+        desktop_dir.mkdir()
+    setup_mocks.which.side_effect = lambda command: None
+    monkeypatch.setattr("sys.argv", ["moodle-mcp-setup", "--cliente", "desktop"])
+
+    moodle_mcp.setup_main()
+
+    assert not (desktop_dir / "claude_desktop_config.json").exists()
+    out, err = capsys.readouterr()
+    assert ("No se encontró uvx" if directory_exists else "No se encontró el directorio") in err
+    assert FAKE_TOKEN in out

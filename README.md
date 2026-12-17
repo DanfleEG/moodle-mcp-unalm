@@ -51,21 +51,21 @@ Busca `"enablemobilewebservice":1` en la respuesta. Si aparece `0` o la consulta
 
 ## Paso 1. Conecta Moodle y registra el MCP
 
-**Recomendado para Claude Code y Codex CLI**
-
-Abre una terminal y ejecuta:
+Abre una terminal y ejecuta el comando de configuración para Claude Code, Codex CLI y Claude Desktop. Si acabas de instalar Claude Desktop, ábrelo una vez para que cree su directorio de configuración.
 
 ```sh
 uvx --from git+https://github.com/DanfleEG/moodle-mcp-unalm moodle-mcp-setup
 ```
 
-Introduce la URL base exacta de tu Moodle, tu usuario y tu contraseña. La contraseña se escribe sin eco. El comando verifica la conexión y registra el servidor `moodle` en los clientes que detecta, reemplazando su configuración anterior. Puedes elegirlos con `--cliente claude`, `--cliente codex` o `--cliente ambos`, y usar `--local-cmd RUTA` para indicar un ejecutable local.
+Si eres de la UNALM, basta con presionar **Enter** cuando el comando pida `MOODLE_URL`. Para otra universidad, escribe la URL base exacta de su Moodle. Luego introduce tu usuario y tu contraseña. La contraseña se escribe sin eco.
 
-Si aparece `Moodle configurado` para tu cliente, reinícialo o usa `/mcp` para reconectar. Si el registro falla en todos los clientes, el comando muestra el token para seguir el paso 2.
+El comando verifica la conexión y registra el servidor `moodle` en los clientes que detecta. Puedes seleccionarlos con `--cliente claude`, `--cliente codex`, `--cliente desktop`, `--cliente ambos` (Claude Code y Codex CLI) o `--cliente todos` (los tres). Usa `--local-cmd RUTA` para indicar un ejecutable local.
 
-Si prefieres iniciar sesión en el navegador, agrega `--navegador`. Introduce la URL, inicia sesión en el aula y pega el enlace completo `moodlemobile://token=…` en la terminal. En Chrome o Firefox, búscalo en el diálogo del navegador o en **F12 > Red o Consola**. Si tu aula no ofrece este flujo, usa el modo con usuario y contraseña.
+Reinicia Claude Code o Codex CLI, o usa `/mcp` para reconectar. Si usas Claude Desktop, ciérralo por completo y vuelve a abrirlo. Si el registro falla en todos los clientes, el comando muestra el token para seguir el paso 2.
 
-**Alternativa manual, también para Claude Desktop**
+Si prefieres iniciar sesión en el navegador, agrega `--navegador`. Confirma la URL, inicia sesión en el aula y pega el enlace completo `moodlemobile://token=…` en la terminal. En Chrome o Firefox, búscalo en el diálogo del navegador o en **F12 > Red o Consola**. Si tu aula no ofrece este flujo, usa el modo con usuario y contraseña.
+
+**Alternativa manual**
 
 ```sh
 uvx --from git+https://github.com/DanfleEG/moodle-mcp-unalm moodle-mcp-token
@@ -102,23 +102,15 @@ args = ["--from", "git+https://github.com/DanfleEG/moodle-mcp-unalm", "moodle-mc
 env = { MOODLE_URL = "https://tu-moodle.edu", MOODLE_TOKEN = "TU_TOKEN" }
 ```
 
-### Claude Desktop
+### Claude Desktop (alternativa manual)
 
-Abre **Ajustes > Desarrollador > Editar configuración**. Según tu sistema, el archivo suele estar en estas rutas.
-
-| Sistema | Ruta |
-| --- | --- |
-| macOS | `~/Library/Application Support/Claude/claude_desktop_config.json` |
-| Windows | `%APPDATA%\Claude\claude_desktop_config.json` |
-| Linux | `~/.config/Claude/claude_desktop_config.json` en instalaciones compatibles. La ruta puede variar según el paquete. |
-
-Agrega `moodle` dentro de `mcpServers`. Si el archivo está vacío, puedes pegar el bloque completo.
+En **Ajustes > Desarrollador > Editar configuración**, abre `claude_desktop_config.json` y agrega esta entrada `moodle` a `mcpServers`. Usa la ruta absoluta de `uvx`, que puedes obtener con `which uvx` en Linux o macOS, o `where uvx` en el Símbolo del sistema de Windows. En una ruta de Windows, duplica cada barra invertida en el JSON.
 
 ```json
 {
   "mcpServers": {
     "moodle": {
-      "command": "uvx",
+      "command": "/ruta/absoluta/a/uvx",
       "args": ["--from", "git+https://github.com/DanfleEG/moodle-mcp-unalm", "moodle-mcp"],
       "env": {
         "MOODLE_URL": "https://tu-moodle.edu",
@@ -129,7 +121,7 @@ Agrega `moodle` dentro de `mcpServers`. Si el archivo está vacío, puedes pegar
 }
 ```
 
-Cierra Claude Desktop por completo y vuelve a abrirlo. Si la app no encuentra `uvx`, ejecuta `which uvx` en macOS o `where uvx` en el Símbolo del sistema de Windows. Usa la ruta completa en `command`. En JSON, escribe cada barra invertida de Windows como `\\`.
+Cierra Claude Desktop por completo y vuelve a abrirlo.
 
 ### Solución de problemas
 
