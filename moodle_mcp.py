@@ -363,8 +363,16 @@ def _desktop_config_dir():
     if sys.platform == "darwin":
         return Path.home() / "Library" / "Application Support" / "Claude"
     if sys.platform == "win32":
+        localappdata = os.environ.get("LOCALAPPDATA")
         appdata = os.environ.get("APPDATA")
-        return Path(appdata) / "Claude" if appdata else None
+        candidates = sorted((Path(localappdata) / "Claude-Data").glob("claude_*")) if localappdata else []
+        if appdata:
+            candidates.append(Path(appdata) / "Claude")
+        # shortcut: con varias instalaciones gana la primera con config; si aparece ese caso, dejar elegir la ruta
+        for directory in candidates:
+            if (directory / "claude_desktop_config.json").is_file():
+                return directory
+        return next((directory for directory in candidates if directory.is_dir()), None)
     if sys.platform.startswith("linux"):
         return Path.home() / ".config" / "Claude"
     return None
@@ -374,6 +382,15 @@ def _reject_json_constant(value):
     raise ValueError(f"Constante JSON no válida: {value}")
 
 
+def _desktop_entry(url, token, command, local_cmd):
+    executable = local_cmd or shutil.which(command[0])
+    return {
+        "command": os.path.abspath(os.path.expanduser(executable)) if executable else None,
+        "args": command[1:],
+        "env": {"MOODLE_URL": url, "MOODLE_TOKEN": token},
+    }
+
+
 def _save_desktop_token(directory, url, token, command, local_cmd):
     if directory is None or not directory.is_dir():
         print("No se encontró el directorio de configuración de Claude Desktop.", file=sys.stderr)
@@ -381,6 +398,15 @@ def _save_desktop_token(directory, url, token, command, local_cmd):
 
     config_path = directory / "claude_desktop_config.json"
     try:
+        entry = _desktop_entry(url, token, command, local_cmd)
+        if entry["command"] is None:
+            print("No se encontró uvx para Claude Desktop. Usa --local-cmd RUTA.", file=sys.stderr)
+            return False
+        print(
+            "Cierra Claude Desktop por completo (icono junto al reloj > Salir) y presiona Enter para continuar",
+            file=sys.stderr, flush=True,
+        )
+        input()
         try:
             config = json.loads(
                 config_path.read_text(encoding="utf-8-sig"), parse_constant=_reject_json_constant,
@@ -390,15 +416,7 @@ def _save_desktop_token(directory, url, token, command, local_cmd):
         if not isinstance(config, dict) or not isinstance(config.get("mcpServers", {}), dict):
             raise ValueError
 
-        executable = local_cmd or shutil.which(command[0])
-        if not executable:
-            print("No se encontró uvx para Claude Desktop. Usa --local-cmd RUTA.", file=sys.stderr)
-            return False
-        config.setdefault("mcpServers", {})[SERVER_NAME] = {
-            "command": os.path.abspath(os.path.expanduser(executable)),
-            "args": command[1:],
-            "env": {"MOODLE_URL": url, "MOODLE_TOKEN": token},
-        }
+        config.setdefault("mcpServers", {})[SERVER_NAME] = entry
         contents = json.dumps(config, indent=2, allow_nan=False) + "\n"
         temporary_path = None
         try:
@@ -412,11 +430,30 @@ def _save_desktop_token(directory, url, token, command, local_cmd):
     except ValueError:
         print("claude_desktop_config.json no es un JSON de configuración válido. Revisa el archivo.", file=sys.stderr)
         return False
-    except OSError:
+    except (OSError, EOFError):
         print("No se pudo guardar la configuración de Claude Desktop.", file=sys.stderr)
         return False
-    print("Moodle configurado en Claude Desktop.", file=sys.stderr)
+    print(f"Moodle configurado en Claude Desktop: {config_path}", file=sys.stderr)
     return True
+
+
+def _print_desktop_guide(url, token, command, local_cmd):
+    entry = _desktop_entry(url, token, command, local_cmd)
+    print(
+        "No se pudo configurar Claude Desktop automáticamente. Hazlo así:\n"
+        "1. En Claude Desktop abre Ajustes > Desarrollador > Editar configuración.\n"
+        "2. Cierra Claude Desktop por completo (icono junto al reloj > Salir).\n"
+        "3. Abre claude_desktop_config.json y pega esto:",
+        file=sys.stderr, flush=True,
+    )
+    missing_uvx = entry["command"] is None
+    if missing_uvx:
+        entry["command"] = r"C:\ruta\a\uvx.exe"
+    print(json.dumps({"mcpServers": {SERVER_NAME: entry}}, indent=2), flush=True)
+    print('   Si el archivo ya tiene "mcpServers", agrega solo el bloque "moodle-unalm" dentro.', file=sys.stderr)
+    if missing_uvx:
+        print('   Busca la ruta con "where uvx" y reemplaza el valor de "command".', file=sys.stderr)
+    print("4. Guarda el archivo y abre Claude Desktop.\nNo compartas este token con nadie.", file=sys.stderr)
 
 
 def _login_parser(description, client_option, client_help, choices=("claude", "codex", "ambos")):
@@ -484,7 +521,7 @@ def setup_main():
             raise ValueError("Moodle no devolvió el nombre del sitio y el usuario.")
     except ValueError as error:
         raise SystemExit(str(error)) from None
-    print(f"Conectado a {site['sitename']} como {site['username']}", flush=True)
+    print(f"Conectado a {site['sitename']} como {site['username']}", file=sys.stderr, flush=True)
 
     clients = _selected_clients(args.cliente)
     desktop_dir = _desktop_config_dir() if not clients or "desktop" in clients else None
@@ -493,17 +530,18 @@ def setup_main():
         if desktop_dir is not None and desktop_dir.is_dir():
             clients.append("desktop")
     command = _server_command(args.local_cmd)
-    saved = [
-        _save_desktop_token(desktop_dir, url, token, command, args.local_cmd)
-        if client == "desktop" else _save_token(client, url, token, command)
-        for client in clients
-    ]
+    saved = [_save_token(client, url, token, command) for client in clients if client != "desktop"]
+    if "desktop" in clients and _save_desktop_token(desktop_dir, url, token, command, args.local_cmd):
+        return
     if not any(saved):
-        if not clients:
-            print("No se encontró Claude Code, Codex CLI ni Claude Desktop.", file=sys.stderr)
-        print("No compartas este token", file=sys.stderr, flush=True)
-        print(token, flush=True)
-    if not clients or any(client in clients for client in ("claude", "codex")):
-        print("Reinicia el cliente o usa /mcp para reconectar.", file=sys.stderr)
-    if "desktop" in clients:
-        print("Cierra Claude Desktop por completo y vuelve a abrirlo.", file=sys.stderr)
+        _print_desktop_guide(url, token, command, args.local_cmd)
+        return
+    print("Reinicia el cliente o usa /mcp para reconectar.", file=sys.stderr)
+    if args.cliente not in ("claude", "codex", "ambos"):
+        print("¿También usas Claude Desktop? (s/N): ", end="", file=sys.stderr, flush=True)
+        try:
+            answer = input().strip().lower()
+        except EOFError:
+            return
+        if answer in ("s", "sí"):
+            _print_desktop_guide(url, token, command, args.local_cmd)
