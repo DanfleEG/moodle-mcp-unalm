@@ -47,7 +47,7 @@ def test_moodle_error_code_and_hint(code, detail, hint):
         assert str(exc.value) == prefix
     if hint == "moodle-mcp-setup":
         assert str(exc.value).endswith(
-            "Genera uno nuevo con: uvx --from git+https://github.com/DanfleEG/moodle-mcp-unalm moodle-mcp-setup"
+            "Genera uno nuevo con: uvx --python 3.13 --from git+https://github.com/DanfleEG/moodle-mcp-unalm moodle-mcp-setup"
         )
     if detail:
         assert detail not in str(exc.value)

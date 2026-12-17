@@ -57,7 +57,7 @@ Get-Process claude -ErrorAction SilentlyContinue | Where-Object { $_.Path -notli
 Abre una terminal y ejecuta el comando de configuración.
 
 ```sh
-uvx --from git+https://github.com/DanfleEG/moodle-mcp-unalm moodle-mcp-setup
+uvx --python 3.13 --from git+https://github.com/DanfleEG/moodle-mcp-unalm moodle-mcp-setup
 ```
 
 Si eres de la UNALM, basta con presionar **Enter** cuando el comando pida la URL de Moodle. Para otra universidad, escribe la URL base exacta de su Moodle. Luego introduce tu usuario y tu contraseña. La contraseña se escribe sin eco.
@@ -65,6 +65,12 @@ Si eres de la UNALM, basta con presionar **Enter** cuando el comando pida la URL
 Reinicia Claude Code o Codex CLI, o usa `/mcp` para reconectar.
 
 Las descargas se guardan en `~/Downloads/moodle` por defecto. Para cambiar la carpeta, configura `MOODLE_DOWNLOAD_DIR` en el entorno del servidor MCP.
+
+Si solo necesitas obtener un token para configurar el cliente manualmente, ejecuta este comando.
+
+```sh
+uvx --python 3.13 --from git+https://github.com/DanfleEG/moodle-mcp-unalm moodle-mcp-token
+```
 
 ## Claude Desktop
 
@@ -81,7 +87,7 @@ El bloque que muestra la guía tiene esta estructura.
   "mcpServers": {
     "moodle-unalm": {
       "command": "/ruta/absoluta/a/uvx",
-      "args": ["--from", "git+https://github.com/DanfleEG/moodle-mcp-unalm", "moodle-mcp"],
+      "args": ["--python", "3.13", "--from", "git+https://github.com/DanfleEG/moodle-mcp-unalm", "moodle-mcp"],
       "env": {
         "MOODLE_URL": "https://aula.lamolina.edu.pe",
         "MOODLE_TOKEN": "TU_TOKEN"
@@ -102,6 +108,7 @@ Abre Claude Desktop cuando termine la configuración. Si lo abriste para editarl
 | URL inválida o HTTP 404 en `server.php` | Usa la URL base de Moodle con `http://` o `https://`. Incluye la subcarpeta de instalación si existe y quita rutas de cursos o de inicio de sesión. |
 | Se agotó el tiempo de espera | Comprueba que el aula responda en el navegador y vuelve a intentarlo. |
 | `invalidtoken` o token vencido | Repite el [paso 1](#paso-1-conecta-moodle) para generar otro token y actualizar la configuración. |
+| `os error 32` / `failed to remove directory` al iniciar | Cierra Claude Desktop por completo, espera un minuto y vuelve a abrirlo. Si persiste, ejecuta `uv cache clean`. |
 | `enablewsdescription`, `servicenotavailable` o HTTP 403 en `server.php` sin detalle | Pide al administrador que revise si está habilitado el acceso desde la app móvil. |
 | `Git executable not found` | Instala Git con `winget install --id Git.Git -e`. Si `winget` no está disponible, descarga Git desde <https://git-scm.com/download/win> (64-bit Git for Windows Setup) e instálalo con las opciones por defecto. Luego abre una terminal nueva y repite el [paso 1](#paso-1-conecta-moodle). |
 | Moodle no aparece en Claude Desktop | Cierra Claude Desktop por completo y vuelve a abrirlo. En Windows, elige **Salir** en el icono junto al reloj o usa el comando de PowerShell del [paso 1](#paso-1-conecta-moodle). Cerrar la ventana con la X deja la app abierta en la bandeja. Si Moodle sigue sin aparecer, repite el paso 1 y sigue la guía si el comando la muestra. En Windows, el registro está en `%LOCALAPPDATA%\Claude\Logs\mcp.log`. |

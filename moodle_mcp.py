@@ -3,6 +3,7 @@ import base64
 import hashlib
 import json
 import logging
+import ntpath
 import os
 import re
 import secrets
@@ -75,7 +76,7 @@ def _check_response(response, body, *secrets):
         ):
             message += (
                 " Genera uno nuevo con: "
-                "uvx --from git+https://github.com/DanfleEG/moodle-mcp-unalm moodle-mcp-setup"
+                "uvx --python 3.13 --from git+https://github.com/DanfleEG/moodle-mcp-unalm moodle-mcp-setup"
             )
         elif code in ("enablewsdescription", "servicenotavailable") or (
             code == "accessexception" and (
@@ -171,7 +172,8 @@ def listar_archivos(course_id: int) -> list[dict]:
 
 def _safe_name(value):
     name = re.sub(r'[<>:"/\\|?*\x00-\x1f\x7f]', "_", value).strip(" .")
-    if not name or PureWindowsPath(name).is_reserved():
+    reserved = ntpath.isreserved(name) if hasattr(ntpath, "isreserved") else PureWindowsPath(name).is_reserved()
+    if not name or reserved:
         raise ValueError("Nombre de archivo o subcarpeta no válido.")
     return name
 
@@ -492,7 +494,7 @@ def _selected_clients(selection):
 def _server_command(local_cmd):
     if local_cmd:
         return [local_cmd]
-    return ["uvx", "--from", "git+https://github.com/DanfleEG/moodle-mcp-unalm", "moodle-mcp"]
+    return ["uvx", "--python", "3.13", "--from", "git+https://github.com/DanfleEG/moodle-mcp-unalm", "moodle-mcp"]
 
 
 def token_main():

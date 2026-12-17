@@ -13,7 +13,7 @@ SITE_URL = "https://moodle.example"
 FAKE_TOKEN = "token-de-prueba"
 SITE_INFO = {"sitename": "Aula de prueba", "username": "usuario-de-prueba"}
 SERVER_COMMAND = [
-    "uvx", "--from", "git+https://github.com/DanfleEG/moodle-mcp-unalm", "moodle-mcp",
+    "uvx", "--python", "3.13", "--from", "git+https://github.com/DanfleEG/moodle-mcp-unalm", "moodle-mcp",
 ]
 
 
