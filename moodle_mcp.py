@@ -40,19 +40,46 @@ def _config():
 
 def _request(method, url, **kwargs):
     try:
+        target = httpx.URL(url)
+        if target.scheme not in ("http", "https") or not target.host:
+            raise httpx.InvalidURL("Se requiere una URL HTTP(S) con host.")
         return httpx.request(method, url, timeout=60, follow_redirects=False, **kwargs)
-    except (httpx.HTTPError, httpx.InvalidURL):
-        raise ValueError("No se pudo conectar con Moodle.") from None
+    except (httpx.InvalidURL, httpx.UnsupportedProtocol):
+        raise ValueError("MOODLE_URL no es válida. Usa la URL base HTTP(S) de Moodle.") from None
+    except httpx.TimeoutException:
+        raise ValueError("Se agotó el tiempo de espera de Moodle. Inténtalo de nuevo.") from None
+    except httpx.ConnectError:
+        raise ValueError(f"No se pudo conectar con {target.host}. Revisa MOODLE_URL.") from None
+    except httpx.HTTPError:
+        raise ValueError("Falló la comunicación con Moodle.") from None
 
 
 def _check_response(response, body, *secrets):
-    if isinstance(body, dict) and ("exception" in body or "error" in body):
+    if isinstance(body, dict) and ("exception" in body or "error" in body or body.get("errorcode")):
+        code = str(body.get("errorcode") or "")
         message = str(body.get("message") or body.get("error") or body.get("exception") or "Error del servicio.")
+        detail = f"{message} {body.get('debuginfo', '')}".lower()
+        message = f"Moodle ({code}): {message}" if code else f"Moodle: {message}"
         for secret in secrets:
             if secret:
                 for variant in sorted({secret, quote(secret, safe=""), quote_plus(secret)}, key=len, reverse=True):
                     message = message.replace(variant, "[oculto]")
-        raise ValueError(f"Moodle: {message}")
+        if code in ("invalidtoken", "expiredtoken", "tokenexpired") or (
+            code == "accessexception" and (
+                "token expired" in detail or "session not found or expired" in detail
+            )
+        ):
+            message += (
+                " Genera uno nuevo con: "
+                "uvx --from git+https://github.com/DanfleEG/moodle-mcp-unalm moodle-mcp-token"
+            )
+        elif code in ("enablewsdescription", "servicenotavailable") or (
+            code == "accessexception" and (
+                "web services are not enabled" in detail or "web service is not available" in detail
+            )
+        ):
+            message += " El administrador de Moodle debe habilitar el acceso desde la app móvil."
+        raise ValueError(message)
     if not response.is_success:
         raise ValueError(f"Moodle respondió con HTTP {response.status_code}.")
 
@@ -73,6 +100,13 @@ def _call(function, **fields):
         "POST", f"{url}/webservice/rest/server.php",
         data={"wstoken": token, "wsfunction": function, "moodlewsrestformat": "json", **fields},
     )
+    if response.status_code == 404:
+        raise ValueError("Moodle respondió con HTTP 404 en server.php. Comprueba que MOODLE_URL sea la URL base de Moodle.")
+    if response.status_code == 403 and not response.content.strip():
+        raise ValueError(
+            "Moodle respondió con HTTP 403 en server.php. "
+            "Pide al administrador que compruebe si el acceso desde la app móvil está habilitado."
+        )
     return _json(response, token)
 
 
