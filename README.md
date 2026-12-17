@@ -66,12 +66,6 @@ Reinicia Claude Code o Codex CLI, o usa `/mcp` para reconectar.
 
 Las descargas se guardan en `~/Downloads/moodle` por defecto. Para cambiar la carpeta, configura `MOODLE_DOWNLOAD_DIR` en el entorno del servidor MCP.
 
-Si solo necesitas obtener un token para configurar el cliente manualmente, ejecuta este comando.
-
-```sh
-uvx --python 3.13 --from git+https://github.com/DanfleEG/moodle-mcp-unalm moodle-mcp-token
-```
-
 ## Claude Desktop
 
 Si aún no lo tienes, instala [Claude Desktop](https://claude.ai/download). El comando del [paso 1](#paso-1-conecta-moodle) lo configura automáticamente. Si no lo detecta pero sí configuró Claude Code, pregunta «¿También usas Claude Desktop? (s/N)»; responde `s` para ver la guía.
