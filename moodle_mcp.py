@@ -25,6 +25,7 @@ logging.getLogger("httpx").setLevel(logging.WARNING)
 mcp = FastMCP("Moodle")
 SERVER_NAME = "moodle-unalm"
 DEFAULT_URL = "https://aula.lamolina.edu.pe"
+GIT_SOURCE = "git+https://github.com/DanfleEG/moodle-mcp-unalm"
 
 
 def _site_url(value):
@@ -76,7 +77,7 @@ def _check_response(response, body, *secrets):
         ):
             message += (
                 " Genera uno nuevo con: "
-                "uvx --python 3.13 --from git+https://github.com/DanfleEG/moodle-mcp-unalm moodle-mcp-setup"
+                f"uvx --python 3.14 --from {GIT_SOURCE} moodle-mcp-setup"
             )
         elif code in ("enablewsdescription", "servicenotavailable") or (
             code == "accessexception" and (
@@ -462,7 +463,7 @@ def _login_parser(description, client_option, client_help, choices=("claude", "c
     parser = argparse.ArgumentParser(description=description)
     parser.add_argument("--navegador", action="store_true", help="inicia sesión en el navegador")
     parser.add_argument(client_option, choices=choices, help=client_help)
-    parser.add_argument("--local-cmd", metavar="RUTA", help="usa este ejecutable local en vez de uvx")
+    parser.add_argument("--local-cmd", metavar="RUTA", help="usa este ejecutable local para el MCP")
     return parser
 
 
@@ -494,7 +495,24 @@ def _selected_clients(selection):
 def _server_command(local_cmd):
     if local_cmd:
         return [local_cmd]
-    return ["uvx", "--python", "3.13", "--from", "git+https://github.com/DanfleEG/moodle-mcp-unalm", "moodle-mcp"]
+    return ["uvx", "--python", "3.14", "--from", GIT_SOURCE, "moodle-mcp"]
+
+
+def _install_server():
+    try:
+        subprocess.run(
+            ["uv", "tool", "install", "--python", "3.14", "--force", GIT_SOURCE],
+            check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )
+        directory = Path(subprocess.check_output(
+            ["uv", "tool", "dir", "--bin"], text=True, stderr=subprocess.DEVNULL,
+        ).strip())
+        executable = directory / ("moodle-mcp.exe" if sys.platform == "win32" else "moodle-mcp")
+        if executable.is_absolute() and executable.is_file():
+            return str(executable)
+    except (OSError, subprocess.CalledProcessError):
+        pass
+    print("No se pudo instalar o localizar moodle-mcp. Se usará uvx.", file=sys.stderr)
 
 
 def token_main():
@@ -531,11 +549,12 @@ def setup_main():
         clients = [client for client in ("claude", "codex") if shutil.which(client)]
         if desktop_dir is not None and desktop_dir.is_dir():
             clients.append("desktop")
-    command = _server_command(args.local_cmd)
+    local_cmd = args.local_cmd or _install_server()
+    command = _server_command(local_cmd)
     saved = [_save_token(client, url, token, command) for client in clients if client != "desktop"]
-    desktop_saved = "desktop" in clients and _save_desktop_token(desktop_dir, url, token, command, args.local_cmd)
+    desktop_saved = "desktop" in clients and _save_desktop_token(desktop_dir, url, token, command, local_cmd)
     if not desktop_saved and not any(saved):
-        _print_desktop_guide(url, token, command, args.local_cmd)
+        _print_desktop_guide(url, token, command, local_cmd)
         return
     if desktop_saved:
         print("Abre Claude Desktop de nuevo.", file=sys.stderr)
@@ -548,4 +567,4 @@ def setup_main():
         except EOFError:
             return
         if answer in ("s", "sí"):
-            _print_desktop_guide(url, token, command, args.local_cmd)
+            _print_desktop_guide(url, token, command, local_cmd)
