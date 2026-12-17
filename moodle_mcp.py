@@ -22,6 +22,7 @@ from mcp.server.fastmcp import FastMCP
 logging.getLogger("httpx").setLevel(logging.WARNING)
 
 mcp = FastMCP("Moodle")
+SERVER_NAME = "moodle-unalm"
 DEFAULT_URL = "https://aula.lamolina.edu.pe"
 
 
@@ -341,10 +342,10 @@ def _save_token(client, url, token, command):
     base = [client, "mcp"]
     quiet = {"stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
     try:
-        if subprocess.run([*base, "get", "moodle"], **quiet).returncode == 0:
-            subprocess.run([*base, "remove", "moodle", *scope], **quiet)
+        if subprocess.run([*base, "get", SERVER_NAME], **quiet).returncode == 0:
+            subprocess.run([*base, "remove", SERVER_NAME, *scope], **quiet)
         subprocess.run(
-            [*base, "add", "moodle", *scope, env_flag, f"MOODLE_URL={url}",
+            [*base, "add", SERVER_NAME, *scope, env_flag, f"MOODLE_URL={url}",
              env_flag, f"MOODLE_TOKEN={token}", "--", *command],
             check=True, **quiet,
         )
@@ -393,7 +394,7 @@ def _save_desktop_token(directory, url, token, command, local_cmd):
         if not executable:
             print("No se encontró uvx para Claude Desktop. Usa --local-cmd RUTA.", file=sys.stderr)
             return False
-        config.setdefault("mcpServers", {})["moodle"] = {
+        config.setdefault("mcpServers", {})[SERVER_NAME] = {
             "command": os.path.abspath(os.path.expanduser(executable)),
             "args": command[1:],
             "env": {"MOODLE_URL": url, "MOODLE_TOKEN": token},
@@ -428,7 +429,7 @@ def _login_parser(description, client_option, client_help, choices=("claude", "c
 
 def _prompt_login(navegador):
     try:
-        print(f"MOODLE_URL [{DEFAULT_URL}]: ", end="", file=sys.stderr, flush=True)
+        print(f"URL de Moodle (Enter = UNALM, {DEFAULT_URL}): ", end="", file=sys.stderr, flush=True)
         supplied_url = (input().strip() or DEFAULT_URL).rstrip("/")
         url = _site_url(supplied_url)
         if navegador:
