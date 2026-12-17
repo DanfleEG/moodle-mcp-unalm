@@ -138,7 +138,7 @@ Cierra Claude Desktop por completo y vuelve a abrirlo. Si la app no encuentra `u
 | No se pudo conectar con el servidor | Revisa el dominio en `MOODLE_URL` y comprueba que el aula abra en el navegador. |
 | URL inválida o HTTP 404 en `server.php` | Usa la URL base de Moodle con `http://` o `https://`. Incluye la subcarpeta de instalación si existe y quita rutas de cursos o de inicio de sesión. |
 | Se agotó el tiempo de espera | Comprueba que el aula responda en el navegador y vuelve a intentarlo. |
-| `invalidtoken` o token vencido | Genera otro con `uvx --from git+https://github.com/DanfleEG/moodle-mcp-unalm moodle-mcp-token` y actualiza `MOODLE_TOKEN`. |
+| `invalidtoken` o token vencido | Ejecuta `uvx --from git+https://github.com/DanfleEG/moodle-mcp-unalm moodle-mcp-setup` para generar otro token y actualizar la configuración. |
 | `enablewsdescription`, `servicenotavailable` o HTTP 403 en `server.php` sin detalle | Pide al administrador que revise si está habilitado el acceso desde la app móvil. |
 
 ## Ejemplos
@@ -150,7 +150,7 @@ Cierra Claude Desktop por completo y vuelve a abrirlo. Si la app no encuentra `u
 
 ## Seguridad
 
-Trata el token como una sesión abierta de Moodle. Quien lo tenga puede usar los permisos que le concede el servicio móvil. Evita compartirlo en chats, capturas o repositorios. Si se expone, revócalo en **Preferencias > Claves de seguridad** si tu Moodle ofrece esa opción. Si no aparece, pide al administrador que lo revoque. Genera el reemplazo con [`moodle-mcp-token`](#paso-1-obtén-tu-token).
+Trata el token como una sesión abierta de Moodle. Quien lo tenga puede usar los permisos que le concede el servicio móvil. Evita compartirlo en chats, capturas o repositorios. Si se expone, revócalo en **Preferencias > Claves de seguridad** si tu Moodle ofrece esa opción. Si no aparece, pide al administrador que lo revoque. Genera el reemplazo como se indica en el [paso 1](#paso-1-conecta-moodle-y-registra-el-mcp).
 
 `subir_a_tarea` deja un borrador y reemplaza todos sus archivos por los que indiques. Incluye también los archivos anteriores que quieras conservar. La tarea debe requerir confirmación de envío. Cuando el borrador esté listo, revísalo en Moodle y pulsa **Enviar tarea**.
 

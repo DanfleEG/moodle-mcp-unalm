@@ -47,17 +47,25 @@ def test_estado_reports_site_info_and_function_availability(site_info):
          "Moodle: Acceso denegado. Configura el servicio.\n"),
     ],
 )
-def test_main_reports_status_before_starting_stdio(site_info, capsys, response, error, expected):
-    with patch("moodle_mcp._call", return_value={**site_info, **response}, side_effect=error) as call:
-        def run(**kwargs):
-            call.assert_called_once_with("core_webservice_get_site_info")
-            captured = capsys.readouterr()
-            assert captured.err == expected
-            assert captured.out == ""
+def test_main_reports_status_in_background(site_info, capsys, response, error, expected):
+    with (
+        patch("moodle_mcp._call", return_value={**site_info, **response}, side_effect=error) as call,
+        patch("moodle_mcp.threading.Thread") as thread,
+        patch("moodle_mcp.mcp.run") as run,
+    ):
+        main()
+        run.assert_called_once_with(transport="stdio")
+        call.assert_not_called()
+        thread.assert_called_once()
+        assert thread.call_args.kwargs["daemon"] is True
+        thread.return_value.start.assert_called_once_with()
+        thread.return_value.join.assert_not_called()
+        thread.call_args.kwargs["target"]()
 
-        with patch("moodle_mcp.mcp.run", side_effect=run) as start:
-            main()
-        start.assert_called_once_with(transport="stdio")
+    call.assert_called_once_with("core_webservice_get_site_info")
+    captured = capsys.readouterr()
+    assert captured.err == expected
+    assert captured.out == ""
 
 
 def test_estado_propagates_moodle_error():

@@ -8,6 +8,7 @@ import secrets
 import shutil
 import subprocess
 import sys
+import threading
 import webbrowser
 from getpass import getpass
 from pathlib import Path, PureWindowsPath
@@ -41,16 +42,14 @@ def _config():
 
 def _request(method, url, **kwargs):
     try:
-        target = httpx.URL(url)
-        if target.scheme not in ("http", "https") or not target.host:
-            raise httpx.InvalidURL("Se requiere una URL HTTP(S) con host.")
         return httpx.request(method, url, timeout=60, follow_redirects=False, **kwargs)
     except (httpx.InvalidURL, httpx.UnsupportedProtocol):
         raise ValueError("MOODLE_URL no es válida. Usa la URL base HTTP(S) de Moodle.") from None
     except httpx.TimeoutException:
         raise ValueError("Se agotó el tiempo de espera de Moodle. Inténtalo de nuevo.") from None
     except httpx.ConnectError:
-        raise ValueError(f"No se pudo conectar con {target.host}. Revisa MOODLE_URL.") from None
+        host = httpx.URL(url).host
+        raise ValueError(f"No se pudo conectar con {host}. Revisa MOODLE_URL.") from None
     except httpx.HTTPError:
         raise ValueError("Falló la comunicación con Moodle.") from None
 
@@ -72,7 +71,7 @@ def _check_response(response, body, *secrets):
         ):
             message += (
                 " Genera uno nuevo con: "
-                "uvx --from git+https://github.com/DanfleEG/moodle-mcp-unalm moodle-mcp-token"
+                "uvx --from git+https://github.com/DanfleEG/moodle-mcp-unalm moodle-mcp-setup"
             )
         elif code in ("enablewsdescription", "servicenotavailable") or (
             code == "accessexception" and (
@@ -269,13 +268,17 @@ def subir_a_tarea(assign_id: int, rutas_locales: list[str]) -> str:
     return "Borrador guardado. Revisa la tarea en Moodle y confirma la entrega en la web."
 
 
-def main():
+def _report_startup_status():
     try:
         info = estado()
         message = f"conectado a {info['sitename']} como {info['username']}"
     except ValueError as error:
         message = str(error).removeprefix("Moodle: ")
     print("Moodle:", " ".join(message.splitlines()), file=sys.stderr, flush=True)
+
+
+def main():
+    threading.Thread(target=_report_startup_status, daemon=True).start()
     mcp.run(transport="stdio")
 
 

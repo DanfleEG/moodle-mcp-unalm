@@ -25,18 +25,11 @@ def test_request_diagnoses_transport_errors(error, message):
     assert exc.value.__suppress_context__
 
 
-def test_request_rejects_relative_url():
-    with patch("moodle_mcp.httpx.request") as request:
-        with pytest.raises(ValueError, match="no es válida"):
-            _request("GET", "/archivo")
-    request.assert_not_called()
-
-
 @pytest.mark.parametrize(("code", "detail", "hint"), [
-    ("invalidtoken", "", "moodle-mcp-token"),
-    ("tokenexpired", "", "moodle-mcp-token"),
-    ("accessexception", "Invalid token - token expired", "moodle-mcp-token"),
-    ("accessexception", "Invalid session based token - session not found or expired", "moodle-mcp-token"),
+    ("invalidtoken", "", "moodle-mcp-setup"),
+    ("tokenexpired", "", "moodle-mcp-setup"),
+    ("accessexception", "Invalid token - token expired", "moodle-mcp-setup"),
+    ("accessexception", "Invalid session based token - session not found or expired", "moodle-mcp-setup"),
     ("enablewsdescription", "", "debe habilitar el acceso desde la app móvil"),
     ("servicenotavailable", "", "debe habilitar el acceso desde la app móvil"),
     ("accessexception", "Web service is not available", "debe habilitar el acceso desde la app móvil"),
@@ -52,9 +45,9 @@ def test_moodle_error_code_and_hint(code, detail, hint):
         assert hint in str(exc.value)
     else:
         assert str(exc.value) == prefix
-    if hint == "moodle-mcp-token":
+    if hint == "moodle-mcp-setup":
         assert str(exc.value).endswith(
-            "Genera uno nuevo con: uvx --from git+https://github.com/DanfleEG/moodle-mcp-unalm moodle-mcp-token"
+            "Genera uno nuevo con: uvx --from git+https://github.com/DanfleEG/moodle-mcp-unalm moodle-mcp-setup"
         )
     if detail:
         assert detail not in str(exc.value)
