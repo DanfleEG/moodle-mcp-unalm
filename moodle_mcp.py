@@ -5,6 +5,7 @@ import logging
 import os
 import re
 import secrets
+import shutil
 import subprocess
 import sys
 import webbrowser
@@ -69,6 +70,10 @@ def _json(response, *secrets):
 
 def _call(function, **fields):
     url, token = _config()
+    return _call_with_token(url, token, function, **fields)
+
+
+def _call_with_token(url, token, function, /, **fields):
     response = _request(
         "POST", f"{url}/webservice/rest/server.php",
         data={"wstoken": token, "wsfunction": function, "moodlewsrestformat": "json", **fields},
@@ -284,17 +289,20 @@ def _save_token(client, url, token, command):
     return True
 
 
-def token_main():
-    parser = argparse.ArgumentParser(description="Obtén un token de Moodle.")
+def _login_parser(description, client_option, client_help):
+    parser = argparse.ArgumentParser(description=description)
     parser.add_argument("--navegador", action="store_true", help="inicia sesión en el navegador")
-    parser.add_argument("--guardar", choices=("claude", "codex", "ambos"), help="configura el cliente MCP")
+    parser.add_argument(client_option, choices=("claude", "codex", "ambos"), help=client_help)
     parser.add_argument("--local-cmd", metavar="RUTA", help="usa este ejecutable local en vez de uvx")
-    args = parser.parse_args()
+    return parser
+
+
+def _prompt_login(navegador):
     try:
         print("MOODLE_URL: ", end="", file=sys.stderr, flush=True)
         supplied_url = input().strip().rstrip("/")
         url = _site_url(supplied_url)
-        if args.navegador:
+        if navegador:
             try:
                 token = _browser_token(url, supplied_url)
             except (ValueError, EOFError, OSError, webbrowser.Error) as error:
@@ -303,12 +311,54 @@ def token_main():
             token = _password_token(url)
     except ValueError as error:
         raise SystemExit(str(error)) from None
+    return url, token
 
-    clients = ("claude", "codex") if args.guardar == "ambos" else (args.guardar,) if args.guardar else ()
-    command = (
-        [args.local_cmd] if args.local_cmd else
-        ["uvx", "--from", "git+https://github.com/DanfleEG/moodle-mcp-unalm", "moodle-mcp"]
-    )
+
+def _selected_clients(selection):
+    if selection == "ambos":
+        return ("claude", "codex")
+    return (selection,) if selection else ()
+
+
+def _server_command(local_cmd):
+    if local_cmd:
+        return [local_cmd]
+    return ["uvx", "--from", "git+https://github.com/DanfleEG/moodle-mcp-unalm", "moodle-mcp"]
+
+
+def token_main():
+    parser = _login_parser("Obtén un token de Moodle.", "--guardar", "configura el cliente MCP")
+    args = parser.parse_args()
+    url, token = _prompt_login(args.navegador)
+    command = _server_command(args.local_cmd)
+    clients = _selected_clients(args.guardar)
     saved = [_save_token(client, url, token, command) for client in clients]
     if not saved or not all(saved):
         print(token)
+
+
+def setup_main():
+    parser = _login_parser("Conecta Moodle y configura el MCP.", "--cliente", "elige el cliente MCP")
+    args = parser.parse_args()
+    url, token = _prompt_login(args.navegador)
+    try:
+        site = _call_with_token(url, token, "core_webservice_get_site_info")
+        if not isinstance(site, dict) or not all(
+            isinstance(site.get(key), str) and site[key].strip() for key in ("sitename", "username")
+        ):
+            raise ValueError("Moodle no devolvió el nombre del sitio y el usuario.")
+    except ValueError as error:
+        raise SystemExit(str(error)) from None
+    print(f"Conectado a {site['sitename']} como {site['username']}", flush=True)
+
+    clients = _selected_clients(args.cliente)
+    if not clients:
+        clients = [client for client in ("claude", "codex") if shutil.which(client)]
+    command = _server_command(args.local_cmd)
+    saved = [_save_token(client, url, token, command) for client in clients]
+    if not any(saved):
+        if not clients:
+            print("No se encontró Claude Code ni Codex CLI.", file=sys.stderr)
+        print("No compartas este token", file=sys.stderr, flush=True)
+        print(token, flush=True)
+    print("Reinicia el cliente o usa /mcp para reconectar.", file=sys.stderr)
