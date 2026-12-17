@@ -70,7 +70,7 @@ Las descargas se guardan en `~/Downloads/moodle` por defecto. Para cambiar la ca
 
 ## Actualizar
 
-Vuelve a ejecutar el comando de configuración del [paso 1](#paso-1-conecta-moodle).
+Cierra Claude Desktop y las sesiones de Claude Code o Codex que usen Moodle. Luego vuelve a ejecutar el comando de configuración del [paso 1](#paso-1-conecta-moodle).
 
 ## Claude Desktop
 

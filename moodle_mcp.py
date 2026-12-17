@@ -499,10 +499,11 @@ def _server_command(local_cmd):
 
 
 def _install_server():
+    print("Instalando moodle-mcp con Python 3.14 (puede tardar un minuto)...", file=sys.stderr, flush=True)
     try:
         subprocess.run(
             ["uv", "tool", "install", "--python", "3.14", "--force", GIT_SOURCE],
-            check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            check=True, stdout=subprocess.DEVNULL,
         )
         directory = Path(subprocess.check_output(
             ["uv", "tool", "dir", "--bin"], text=True, stderr=subprocess.DEVNULL,
@@ -512,7 +513,11 @@ def _install_server():
             return str(executable)
     except (OSError, subprocess.CalledProcessError):
         pass
-    print("No se pudo instalar o localizar moodle-mcp. Se usará uvx.", file=sys.stderr)
+    print(
+        "No se pudo instalar o localizar moodle-mcp. Se usará uvx. "
+        "Si estabas actualizando, cierra Claude Code, Codex y Claude Desktop y vuelve a ejecutar este comando.",
+        file=sys.stderr,
+    )
 
 
 def token_main():

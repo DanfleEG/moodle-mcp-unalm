@@ -1,7 +1,7 @@
 import json
 import os
 import stat
-from subprocess import CalledProcessError
+from subprocess import DEVNULL, CalledProcessError
 from unittest.mock import Mock, call
 
 import httpx
@@ -61,7 +61,7 @@ def test_setup_detects_clients_and_shows_guide_if_none_save(setup_mocks, capsys,
 
     moodle_mcp.setup_main()
 
-    assert setup_mocks.install.call_args.args == (INSTALL_COMMAND,)
+    setup_mocks.install.assert_called_once_with(INSTALL_COMMAND, check=True, stdout=DEVNULL)
     setup_mocks.bin_dir.assert_not_called()
     assert setup_mocks.mock_calls == [
         call.password(SITE_URL),
@@ -79,7 +79,11 @@ def test_setup_detects_clients_and_shows_guide_if_none_save(setup_mocks, capsys,
         *([] if any(results) else [call.which("uvx")]),
     ]
     out, err = capsys.readouterr()
-    assert "No se pudo instalar o localizar moodle-mcp. Se usará uvx." in err
+    assert "Instalando moodle-mcp con Python 3.14 (puede tardar un minuto)..." in err
+    assert (
+        "No se pudo instalar o localizar moodle-mcp. Se usará uvx. "
+        "Si estabas actualizando, cierra Claude Code, Codex y Claude Desktop y vuelve a ejecutar este comando."
+    ) in err
     assert "Conectado a Aula de prueba como usuario-de-prueba" in err
     if any(results):
         assert not out
