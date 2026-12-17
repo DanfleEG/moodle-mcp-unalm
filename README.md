@@ -28,6 +28,8 @@ Moodle MCP conecta tu aula virtual con Claude o Codex. Después de configurarlo,
 
 ## Requisitos
 
+En Windows, instala primero Git con `winget install --id Git.Git -e`. Si `winget` no está disponible, descarga Git desde <https://git-scm.com/download/win> (64-bit Git for Windows Setup) e instálalo con las opciones por defecto. Luego abre una terminal nueva. `uvx` usa Git para descargar el proyecto, y Claude Desktop también lo usa cada vez que inicia el servidor MCP.
+
 **Instala uv** en una terminal con el comando de tu sistema. Luego abre una terminal nueva para que reconozca `uvx`. [Guía oficial de uv](https://docs.astral.sh/uv/getting-started/installation/).
 
 Linux y macOS
@@ -44,7 +46,15 @@ powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | ie
 
 ## Paso 1. Conecta Moodle
 
-Abre una terminal y ejecuta el comando de configuración. Si vas a usar [Claude Desktop](#claude-desktop), ábrelo una vez antes de ejecutar el comando.
+Si usas [Claude Desktop](#claude-desktop), ábrelo una vez para que cree su configuración y luego ciérralo por completo. En Windows, elige **Salir** en el icono junto al reloj. Mientras está abierto, Claude Desktop reescribe su configuración.
+
+En Windows, también puedes usar este comando de PowerShell. Cierra Claude Desktop sin cerrar Claude Code:
+
+```powershell
+Get-Process claude -ErrorAction SilentlyContinue | Where-Object { $_.Path -notlike "*\.local\bin\*" } | Stop-Process -Force
+```
+
+Abre una terminal y ejecuta el comando de configuración.
 
 ```sh
 uvx --from git+https://github.com/DanfleEG/moodle-mcp-unalm moodle-mcp-setup
@@ -58,11 +68,13 @@ Las descargas se guardan en `~/Downloads/moodle` por defecto. Para cambiar la ca
 
 ## Claude Desktop
 
-Instala [Claude Desktop](https://claude.ai/download) y ábrelo una vez para que cree su configuración. Ejecuta el comando del [paso 1](#paso-1-conecta-moodle) y luego cierra Claude Desktop por completo y vuelve a abrirlo.
+Si aún no lo tienes, instala [Claude Desktop](https://claude.ai/download). El comando del [paso 1](#paso-1-conecta-moodle) lo configura automáticamente. Si no lo detecta pero sí configuró Claude Code, pregunta «¿También usas Claude Desktop? (s/N)»; responde `s` para ver la guía.
 
-Si el comando no detectó Claude Desktop, ábrelo una vez para que cree su configuración y repite el [paso 1](#paso-1-conecta-moodle) para que lo detecte. Solo si el comando muestra el token porque ningún cliente quedó configurado, agrega Moodle a mano con el siguiente JSON. En **Ajustes > Desarrollador > Editar configuración**, abre `claude_desktop_config.json` y agrega la entrada `moodle-unalm` a `mcpServers`. Sustituye `TU_TOKEN` por el token que mostró el comando y cambia `MOODLE_URL` si estudias en otra universidad.
+Si el comando no puede configurar Claude Desktop, muestra una guía con el bloque JSON listo para pegar, con tu token de Moodle. Abre **Ajustes > Desarrollador > Editar configuración** y sigue la guía para agregar la entrada `moodle-unalm` a `mcpServers`.
 
-Usa la ruta absoluta de `uvx`. Puedes obtenerla con `which uvx` en Linux o macOS, o con `where uvx` en el Símbolo del sistema de Windows. En una ruta de Windows, duplica cada barra invertida en el JSON.
+En Windows, el comando detecta tanto la instalación tradicional (`%APPDATA%\Claude`) como la de Microsoft Store (MSIX), que guarda su configuración en `%LOCALAPPDATA%\Claude-Data\claude_<id>\`. Para abrir el archivo correcto, usa siempre **Editar configuración** desde Claude Desktop.
+
+El bloque que muestra la guía tiene esta estructura.
 
 ```json
 {
@@ -79,7 +91,7 @@ Usa la ruta absoluta de `uvx`. Puedes obtenerla con `which uvx` en Linux o macOS
 }
 ```
 
-Cierra Claude Desktop por completo y vuelve a abrirlo.
+Abre Claude Desktop cuando termine la configuración. Si lo abriste para editarla a mano, ciérralo por completo y vuelve a abrirlo.
 
 ## Solución de problemas
 
@@ -91,6 +103,8 @@ Cierra Claude Desktop por completo y vuelve a abrirlo.
 | Se agotó el tiempo de espera | Comprueba que el aula responda en el navegador y vuelve a intentarlo. |
 | `invalidtoken` o token vencido | Repite el [paso 1](#paso-1-conecta-moodle) para generar otro token y actualizar la configuración. |
 | `enablewsdescription`, `servicenotavailable` o HTTP 403 en `server.php` sin detalle | Pide al administrador que revise si está habilitado el acceso desde la app móvil. |
+| `Git executable not found` | Instala Git con `winget install --id Git.Git -e`. Si `winget` no está disponible, descarga Git desde <https://git-scm.com/download/win> (64-bit Git for Windows Setup) e instálalo con las opciones por defecto. Luego abre una terminal nueva y repite el [paso 1](#paso-1-conecta-moodle). |
+| Moodle no aparece en Claude Desktop | Cierra Claude Desktop por completo y vuelve a abrirlo. En Windows, elige **Salir** en el icono junto al reloj o usa el comando de PowerShell del [paso 1](#paso-1-conecta-moodle). Cerrar la ventana con la X deja la app abierta en la bandeja. Si Moodle sigue sin aparecer, repite el paso 1 y sigue la guía si el comando la muestra. En Windows, el registro está en `%LOCALAPPDATA%\Claude\Logs\mcp.log`. |
 
 ## Ejemplos
 

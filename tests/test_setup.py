@@ -33,7 +33,7 @@ def setup_mocks(monkeypatch, desktop_dir):
     mocks.which.side_effect = lambda client: f"/ruta/{client}"
     mocks.save.return_value = True
     monkeypatch.setattr("sys.argv", ["moodle-mcp-setup"])
-    monkeypatch.setattr("builtins.input", lambda: f" {SITE_URL}/ ")
+    monkeypatch.setattr("builtins.input", Mock(side_effect=[f" {SITE_URL}/ ", ""]))
     monkeypatch.setattr(moodle_mcp, "_password_token", mocks.password)
     monkeypatch.setattr(moodle_mcp, "_browser_token", mocks.browser)
     monkeypatch.setattr(moodle_mcp, "_request", mocks.request)
@@ -49,7 +49,7 @@ def setup_mocks(monkeypatch, desktop_dir):
     (("claude", "codex"), (False, False)),
     ((), ()),
 ])
-def test_setup_detects_clients_and_only_prints_token_if_none_save(setup_mocks, capsys, found, results):
+def test_setup_detects_clients_and_shows_guide_if_none_save(setup_mocks, capsys, found, results):
     setup_mocks.which.side_effect = lambda client: f"/ruta/{client}" if client in found else None
     setup_mocks.save.side_effect = results
 
@@ -68,13 +68,35 @@ def test_setup_detects_clients_and_only_prints_token_if_none_save(setup_mocks, c
         call.which("claude"),
         call.which("codex"),
         *(call.save(client, SITE_URL, FAKE_TOKEN, SERVER_COMMAND) for client in found),
+        *([] if any(results) else [call.which("uvx")]),
     ]
     out, err = capsys.readouterr()
-    assert "Conectado a Aula de prueba como usuario-de-prueba" in out
-    assert (FAKE_TOKEN in out) == (not any(results))
+    assert "Conectado a Aula de prueba como usuario-de-prueba" in err
+    if any(results):
+        assert not out
+    else:
+        entry = json.loads(out)["mcpServers"][moodle_mcp.SERVER_NAME]
+        assert entry["env"]["MOODLE_TOKEN"] == FAKE_TOKEN
     assert FAKE_TOKEN not in err
     assert ("No compartas este token" in err) == (not any(results))
-    assert "Reinicia el cliente o usa /mcp para reconectar." in err
+    assert ("¿También usas Claude Desktop? (s/N): " in err) == any(results)
+
+
+@pytest.mark.parametrize("answer, shows_guide", [("s", True), ("sí", True), ("", False), ("n", False)])
+def test_setup_asks_about_desktop_after_cli_success(setup_mocks, monkeypatch, capsys, answer, shows_guide):
+    read_input = Mock(side_effect=[SITE_URL, answer])
+    monkeypatch.setattr("builtins.input", read_input)
+
+    moodle_mcp.setup_main()
+
+    out, err = capsys.readouterr()
+    assert read_input.call_count == 2
+    assert "¿También usas Claude Desktop? (s/N): " in err
+    assert ("No compartas este token con nadie." in err) == shows_guide
+    if shows_guide:
+        assert json.loads(out)["mcpServers"][moodle_mcp.SERVER_NAME]["env"]["MOODLE_TOKEN"] == FAKE_TOKEN
+    else:
+        assert not out
 
 
 @pytest.mark.parametrize("selection, clients", [
@@ -82,7 +104,7 @@ def test_setup_detects_clients_and_only_prints_token_if_none_save(setup_mocks, c
     ("codex", ("codex",)),
     ("ambos", ("claude", "codex")),
 ])
-def test_setup_browser_and_explicit_clients(setup_mocks, desktop_dir, monkeypatch, selection, clients):
+def test_setup_browser_and_explicit_clients(setup_mocks, desktop_dir, monkeypatch, capsys, selection, clients):
     desktop_dir.mkdir()
     executable = "/ruta con espacios/moodle-mcp"
     monkeypatch.setattr(
@@ -98,6 +120,9 @@ def test_setup_browser_and_explicit_clients(setup_mocks, desktop_dir, monkeypatc
         call(client, SITE_URL, FAKE_TOKEN, [executable]) for client in clients
     ]
     assert not list(desktop_dir.iterdir())
+    out, err = capsys.readouterr()
+    assert "¿También usas Claude Desktop?" not in err
+    assert not out
 
 
 @pytest.mark.parametrize("body, message", [
@@ -133,25 +158,82 @@ def test_empty_url_uses_unalm_default(setup_mocks, monkeypatch, capsys, entry):
 @pytest.mark.parametrize("platform, subdirectory", [
     ("linux", ".config/Claude"),
     ("darwin", "Library/Application Support/Claude"),
-    ("win32", "AppData/Claude"),
 ])
 def test_desktop_config_path(monkeypatch, tmp_path, platform, subdirectory):
     monkeypatch.setattr(moodle_mcp.sys, "platform", platform)
     monkeypatch.setattr(moodle_mcp.Path, "home", lambda: tmp_path)
-    monkeypatch.setenv("APPDATA", str(tmp_path / "AppData"))
 
     assert moodle_mcp._desktop_config_dir() == tmp_path / subdirectory
 
 
-def test_setup_detects_desktop_and_creates_private_config(setup_mocks, desktop_dir, tmp_path, capsys):
+@pytest.mark.parametrize("msix, appdata, expected", [
+    (True, None, "msix"),
+    (None, False, "appdata"),
+    (True, True, "msix"),
+    (False, True, "appdata"),
+    (False, False, "msix"),
+    (None, None, None),
+])
+def test_desktop_config_path_on_windows(monkeypatch, tmp_path, msix, appdata, expected):
+    monkeypatch.setattr(moodle_mcp.sys, "platform", "win32")
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "Local"))
+    monkeypatch.setenv("APPDATA", str(tmp_path / "Roaming"))
+    directories = {
+        "msix": tmp_path / "Local" / "Claude-Data" / "claude_a",
+        "appdata": tmp_path / "Roaming" / "Claude",
+    }
+    if msix is not None:
+        later_msix = directories["msix"].with_name("claude_z")
+        later_msix.mkdir(parents=True)
+        if msix:
+            (later_msix / "claude_desktop_config.json").touch()
+    for name, has_config in (("msix", msix), ("appdata", appdata)):
+        if has_config is not None:
+            directories[name].mkdir(parents=True)
+            if has_config:
+                (directories[name] / "claude_desktop_config.json").touch()
+
+    assert moodle_mcp._desktop_config_dir() == directories.get(expected)
+
+
+@pytest.mark.parametrize("uvx_found", [True, False])
+def test_print_desktop_guide_outputs_json_and_instructions(monkeypatch, tmp_path, capsys, uvx_found):
+    uvx = str(tmp_path / "uvx")
+    monkeypatch.setattr(moodle_mcp.shutil, "which", lambda command: uvx if uvx_found else None)
+
+    moodle_mcp._print_desktop_guide(SITE_URL, FAKE_TOKEN, SERVER_COMMAND, None)
+
+    out, err = capsys.readouterr()
+    assert json.loads(out) == {"mcpServers": {moodle_mcp.SERVER_NAME: {
+        "command": uvx if uvx_found else r"C:\ruta\a\uvx.exe",
+        "args": SERVER_COMMAND[1:],
+        "env": {"MOODLE_URL": SITE_URL, "MOODLE_TOKEN": FAKE_TOKEN},
+    }}}
+    assert "No compartas este token con nadie." in err
+    assert FAKE_TOKEN not in err
+    assert ("where uvx" in err) == (not uvx_found)
+
+
+def test_setup_detects_desktop_and_creates_private_config(setup_mocks, desktop_dir, tmp_path, monkeypatch, capsys):
     desktop_dir.mkdir()
+    config = desktop_dir / "claude_desktop_config.json"
     uvx = tmp_path / "bin" / "uvx"
     setup_mocks.which.side_effect = lambda command: str(uvx) if command == "uvx" else None
+    prompt = "Cierra Claude Desktop por completo (icono junto al reloj > Salir) y presiona Enter para continuar"
+
+    def inputs():
+        yield SITE_URL
+        assert not config.exists()
+        assert prompt in capsys.readouterr().err
+        yield ""
+
+    read_input = Mock(side_effect=inputs())
+    monkeypatch.setattr("builtins.input", read_input)
 
     moodle_mcp.setup_main()
 
     setup_mocks.save.assert_not_called()
-    config = desktop_dir / "claude_desktop_config.json"
+    assert read_input.call_count == 2
     assert json.loads(config.read_text(encoding="utf-8")) == {
         "mcpServers": {"moodle-unalm": {
             "command": str(uvx), "args": SERVER_COMMAND[1:],
@@ -162,12 +244,15 @@ def test_setup_detects_desktop_and_creates_private_config(setup_mocks, desktop_d
         assert stat.S_IMODE(config.stat().st_mode) == 0o600
     out, err = capsys.readouterr()
     assert FAKE_TOKEN not in out + err
-    assert "Cierra Claude Desktop por completo y vuelve a abrirlo." in err
+    assert err.splitlines() == [
+        f"Moodle configurado en Claude Desktop: {config}",
+        "Abre Claude Desktop de nuevo.",
+    ]
 
 
 @pytest.mark.parametrize("selection, cli_clients", [("desktop", ()), ("todos", ("claude", "codex"))])
 def test_setup_updates_only_moodle_with_local_executable(
-    setup_mocks, desktop_dir, tmp_path, monkeypatch, selection, cli_clients,
+    setup_mocks, desktop_dir, tmp_path, monkeypatch, capsys, selection, cli_clients,
 ):
     desktop_dir.mkdir()
     config = desktop_dir / "claude_desktop_config.json"
@@ -186,6 +271,11 @@ def test_setup_updates_only_moodle_with_local_executable(
 
     setup_mocks.which.assert_not_called()
     assert [entry.args[0] for entry in setup_mocks.save.call_args_list] == list(cli_clients)
+    out, err = capsys.readouterr()
+    assert "Abre Claude Desktop de nuevo." in err
+    assert ("Reinicia el cliente o usa /mcp para reconectar." in err) == bool(cli_clients)
+    assert "¿También usas Claude Desktop?" not in err
+    assert not out
     assert json.loads(config.read_text(encoding="utf-8")) == {
         "preferences": {"theme": "dark"},
         "mcpServers": {"otro": other_server, "moodle-unalm": {
@@ -209,7 +299,7 @@ def test_setup_leaves_invalid_desktop_config_untouched(setup_mocks, desktop_dir,
     out, err = capsys.readouterr()
     assert "claude_desktop_config.json no es un JSON de configuración válido" in err
     assert "No compartas este token" in err
-    assert FAKE_TOKEN in out
+    assert json.loads(out)["mcpServers"][moodle_mcp.SERVER_NAME]["env"]["MOODLE_TOKEN"] == FAKE_TOKEN
 
 
 @pytest.mark.parametrize("directory_exists", [True, False])
@@ -224,4 +314,4 @@ def test_setup_desktop_requires_config_dir_and_uvx(setup_mocks, desktop_dir, mon
     assert not (desktop_dir / "claude_desktop_config.json").exists()
     out, err = capsys.readouterr()
     assert ("No se encontró uvx" if directory_exists else "No se encontró el directorio") in err
-    assert FAKE_TOKEN in out
+    assert json.loads(out)["mcpServers"][moodle_mcp.SERVER_NAME]["command"] == r"C:\ruta\a\uvx.exe"
