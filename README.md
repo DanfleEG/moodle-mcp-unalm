@@ -18,9 +18,11 @@ Moodle MCP conecta tu aula virtual con Claude o Codex. Después de configurarlo,
 ## Cómo funciona
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/arquitectura-dark.png">
-  <img src="docs/arquitectura.png" alt="Arquitectura de Moodle MCP. Claude y Codex se conectan a un servidor local, que consulta Moodle y guarda las descargas en tu computadora.">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/arquitectura-dark.apng">
+  <img src="docs/arquitectura.apng" alt="Arquitectura de Moodle MCP. Claude y Codex se conectan a un servidor local, que consulta Moodle y guarda las descargas en tu computadora.">
 </picture>
+
+[Fuente editable del diagrama](docs/arquitectura.html)
 
 `moodle-mcp-setup` obtiene un token de Moodle con tu usuario y contraseña, comprueba la conexión y configura los clientes que detecta. Claude Code, Codex CLI y Claude Desktop se comunican con el servidor local mediante JSON-RPC por stdio. El servidor usa el token para consultar Moodle por HTTPS, descargar archivos y cargar borradores de tareas.
 
