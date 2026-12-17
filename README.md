@@ -28,7 +28,7 @@ Moodle MCP conecta tu aula virtual con Claude o Codex. Después de configurarlo,
 
 ## Requisitos
 
-En Windows, instala primero Git con `winget install --id Git.Git -e` y abre una terminal nueva. `uvx` usa Git para descargar el proyecto, y Claude Desktop también lo usa cada vez que inicia el servidor MCP.
+En Windows, instala primero Git con `winget install --id Git.Git -e`. Si `winget` no está disponible, descarga Git desde <https://git-scm.com/download/win> (64-bit Git for Windows Setup) e instálalo con las opciones por defecto. Luego abre una terminal nueva. `uvx` usa Git para descargar el proyecto, y Claude Desktop también lo usa cada vez que inicia el servidor MCP.
 
 **Instala uv** en una terminal con el comando de tu sistema. Luego abre una terminal nueva para que reconozca `uvx`. [Guía oficial de uv](https://docs.astral.sh/uv/getting-started/installation/).
 
@@ -103,7 +103,7 @@ Abre Claude Desktop cuando termine la configuración. Si lo abriste para editarl
 | Se agotó el tiempo de espera | Comprueba que el aula responda en el navegador y vuelve a intentarlo. |
 | `invalidtoken` o token vencido | Repite el [paso 1](#paso-1-conecta-moodle) para generar otro token y actualizar la configuración. |
 | `enablewsdescription`, `servicenotavailable` o HTTP 403 en `server.php` sin detalle | Pide al administrador que revise si está habilitado el acceso desde la app móvil. |
-| `Git executable not found` | Instala Git con `winget install --id Git.Git -e`, abre una terminal nueva y repite el [paso 1](#paso-1-conecta-moodle). |
+| `Git executable not found` | Instala Git con `winget install --id Git.Git -e`. Si `winget` no está disponible, descarga Git desde <https://git-scm.com/download/win> (64-bit Git for Windows Setup) e instálalo con las opciones por defecto. Luego abre una terminal nueva y repite el [paso 1](#paso-1-conecta-moodle). |
 | Moodle no aparece en Claude Desktop | Cierra Claude Desktop por completo y vuelve a abrirlo. En Windows, elige **Salir** en el icono junto al reloj o usa el comando de PowerShell del [paso 1](#paso-1-conecta-moodle). Cerrar la ventana con la X deja la app abierta en la bandeja. Si Moodle sigue sin aparecer, repite el paso 1 y sigue la guía si el comando la muestra. En Windows, el registro está en `%LOCALAPPDATA%\Claude\Logs\mcp.log`. |
 
 ## Ejemplos
