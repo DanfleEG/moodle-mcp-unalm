@@ -1,6 +1,7 @@
 import json
 import os
 import stat
+from subprocess import DEVNULL, CalledProcessError
 from unittest.mock import Mock, call
 
 import httpx
@@ -13,8 +14,9 @@ SITE_URL = "https://moodle.example"
 FAKE_TOKEN = "token-de-prueba"
 SITE_INFO = {"sitename": "Aula de prueba", "username": "usuario-de-prueba"}
 SERVER_COMMAND = [
-    "uvx", "--from", "git+https://github.com/DanfleEG/moodle-mcp-unalm", "moodle-mcp",
+    "uvx", "--python", "3.14", "--from", "git+https://github.com/DanfleEG/moodle-mcp-unalm", "moodle-mcp",
 ]
+INSTALL_COMMAND = ["uv", "tool", "install", "--python", "3.14", "--force", SERVER_COMMAND[4]]
 
 
 @pytest.fixture
@@ -39,6 +41,10 @@ def setup_mocks(monkeypatch, desktop_dir):
     monkeypatch.setattr(moodle_mcp, "_request", mocks.request)
     monkeypatch.setattr(moodle_mcp.shutil, "which", mocks.which)
     monkeypatch.setattr(moodle_mcp, "_save_token", mocks.save)
+    mocks.install = Mock(name="uv install", side_effect=CalledProcessError(1, INSTALL_COMMAND))
+    mocks.bin_dir = Mock(name="uv bin dir")
+    monkeypatch.setattr(moodle_mcp.subprocess, "run", mocks.install)
+    monkeypatch.setattr(moodle_mcp.subprocess, "check_output", mocks.bin_dir)
     return mocks
 
 
@@ -55,6 +61,8 @@ def test_setup_detects_clients_and_shows_guide_if_none_save(setup_mocks, capsys,
 
     moodle_mcp.setup_main()
 
+    setup_mocks.install.assert_called_once_with(INSTALL_COMMAND, check=True, stdout=DEVNULL)
+    setup_mocks.bin_dir.assert_not_called()
     assert setup_mocks.mock_calls == [
         call.password(SITE_URL),
         call.request(
@@ -71,6 +79,11 @@ def test_setup_detects_clients_and_shows_guide_if_none_save(setup_mocks, capsys,
         *([] if any(results) else [call.which("uvx")]),
     ]
     out, err = capsys.readouterr()
+    assert "Instalando moodle-mcp con Python 3.14 (puede tardar un minuto)..." in err
+    assert (
+        "No se pudo instalar o localizar moodle-mcp. Se usará uvx. "
+        "Si estabas actualizando, cierra Claude Code, Codex y Claude Desktop y vuelve a ejecutar este comando."
+    ) in err
     assert "Conectado a Aula de prueba como usuario-de-prueba" in err
     if any(results):
         assert not out
@@ -80,6 +93,39 @@ def test_setup_detects_clients_and_shows_guide_if_none_save(setup_mocks, capsys,
     assert FAKE_TOKEN not in err
     assert ("No compartas este token" in err) == (not any(results))
     assert ("¿También usas Claude Desktop? (s/N): " in err) == any(results)
+
+
+@pytest.mark.parametrize("platform, name", [("linux", "moodle-mcp"), ("win32", "moodle-mcp.exe")])
+def test_setup_registers_installed_server(setup_mocks, desktop_dir, tmp_path, monkeypatch, platform, name):
+    desktop_dir.mkdir()
+    executable = tmp_path / name
+    executable.touch()
+    setup_mocks.install.side_effect = None
+    setup_mocks.bin_dir.return_value = f"{tmp_path}\n"
+    monkeypatch.setattr(moodle_mcp.sys, "platform", platform)
+    monkeypatch.setattr("sys.argv", ["moodle-mcp-setup", "--cliente", "todos"])
+
+    moodle_mcp.setup_main()
+
+    assert setup_mocks.install.call_args.args == (INSTALL_COMMAND,)
+    assert setup_mocks.bin_dir.call_args.args == (["uv", "tool", "dir", "--bin"],)
+    assert setup_mocks.save.call_args_list == [
+        call(client, SITE_URL, FAKE_TOKEN, [str(executable)]) for client in ("claude", "codex")
+    ]
+    config = json.loads((desktop_dir / "claude_desktop_config.json").read_text(encoding="utf-8"))
+    assert config["mcpServers"][moodle_mcp.SERVER_NAME]["command"] == str(executable)
+    assert config["mcpServers"][moodle_mcp.SERVER_NAME]["args"] == []
+
+
+def test_setup_uses_uvx_if_installed_server_is_missing(setup_mocks, tmp_path, monkeypatch, capsys):
+    setup_mocks.install.side_effect = None
+    setup_mocks.bin_dir.return_value = f"{tmp_path}\n"
+    monkeypatch.setattr("sys.argv", ["moodle-mcp-setup", "--cliente", "codex"])
+
+    moodle_mcp.setup_main()
+
+    setup_mocks.save.assert_called_once_with("codex", SITE_URL, FAKE_TOKEN, SERVER_COMMAND)
+    assert "No se pudo instalar o localizar moodle-mcp. Se usará uvx." in capsys.readouterr().err
 
 
 @pytest.mark.parametrize("answer, shows_guide", [("s", True), ("sí", True), ("", False), ("n", False)])
@@ -116,6 +162,7 @@ def test_setup_browser_and_explicit_clients(setup_mocks, desktop_dir, monkeypatc
     setup_mocks.browser.assert_called_once_with(SITE_URL, SITE_URL)
     setup_mocks.password.assert_not_called()
     setup_mocks.which.assert_not_called()
+    setup_mocks.install.assert_not_called()
     assert setup_mocks.save.call_args_list == [
         call(client, SITE_URL, FAKE_TOKEN, [executable]) for client in clients
     ]

@@ -3,7 +3,7 @@ from unittest.mock import patch
 import httpx
 import pytest
 
-from moodle_mcp import descargar
+from moodle_mcp import _safe_name, descargar
 
 
 @pytest.fixture(autouse=True)
@@ -11,6 +11,16 @@ def config(monkeypatch, tmp_path):
     monkeypatch.setenv("MOODLE_URL", "https://moodle.example")
     monkeypatch.setenv("MOODLE_TOKEN", "fake-token")
     monkeypatch.setenv("MOODLE_DOWNLOAD_DIR", str(tmp_path))
+
+
+@pytest.mark.parametrize("name", ["CON", "NUL.txt", "com1"])
+def test_safe_name_rejects_windows_reserved_names(name):
+    with pytest.raises(ValueError, match="Nombre de archivo o subcarpeta no válido"):
+        _safe_name(name)
+
+
+def test_safe_name_accepts_regular_filename():
+    assert _safe_name("apuntes.pdf") == "apuntes.pdf"
 
 
 @pytest.mark.parametrize("url", [
