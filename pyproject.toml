@@ -17,6 +17,7 @@ test = ["pytest>=8"]
 [project.scripts]
 moodle-mcp = "moodle_mcp:main"
 moodle-mcp-token = "moodle_mcp:token_main"
+moodle-mcp-setup = "moodle_mcp:setup_main"
 
 [tool.setuptools]
 py-modules = ["moodle_mcp"]

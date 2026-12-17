@@ -49,29 +49,29 @@ curl -fsS 'https://tu-moodle.edu/lib/ajax/service-nologin.php?info=tool_mobile_g
 
 Busca `"enablemobilewebservice":1` en la respuesta. Si aparece `0` o la consulta falla, pregunta al administrador de tu Moodle si el acceso móvil está disponible.
 
-## Paso 1. Obtén tu token
+## Paso 1. Conecta Moodle y registra el MCP
 
-Abre una terminal de tu equipo para introducir los datos de forma interactiva. Usa la URL base exacta de tu Moodle.
+**Recomendado para Claude Code y Codex CLI**
 
-**Con usuario y contraseña**
+Abre una terminal y ejecuta:
+
+```sh
+uvx --from git+https://github.com/DanfleEG/moodle-mcp-unalm moodle-mcp-setup
+```
+
+Introduce la URL base exacta de tu Moodle, tu usuario y tu contraseña. La contraseña se escribe sin eco. El comando verifica la conexión y registra el servidor `moodle` en los clientes que detecta, reemplazando su configuración anterior. Puedes elegirlos con `--cliente claude`, `--cliente codex` o `--cliente ambos`, y usar `--local-cmd RUTA` para indicar un ejecutable local.
+
+Si aparece `Moodle configurado` para tu cliente, reinícialo o usa `/mcp` para reconectar. Si el registro falla en todos los clientes, el comando muestra el token para seguir el paso 2.
+
+Si prefieres iniciar sesión en el navegador, agrega `--navegador`. Introduce la URL, inicia sesión en el aula y pega el enlace completo `moodlemobile://token=…` en la terminal. En Chrome o Firefox, búscalo en el diálogo del navegador o en **F12 > Red o Consola**. Si tu aula no ofrece este flujo, usa el modo con usuario y contraseña.
+
+**Alternativa manual, también para Claude Desktop**
 
 ```sh
 uvx --from git+https://github.com/DanfleEG/moodle-mcp-unalm moodle-mcp-token
 ```
 
-Introduce tu URL, usuario y contraseña. La contraseña se escribe sin eco. Copia el token que imprime el comando para el paso siguiente.
-
-**Con el navegador**
-
-```sh
-uvx --from git+https://github.com/DanfleEG/moodle-mcp-unalm moodle-mcp-token --navegador
-```
-
-Introduce la URL, inicia sesión en el aula y copia el enlace completo `moodlemobile://token=…` de vuelta a la terminal. En Chrome o Firefox, búscalo en el diálogo del navegador o en **F12 > Red o Consola**. Si tu aula no ofrece este flujo, prueba con usuario y contraseña.
-
-**Configurar el cliente automáticamente**
-
-Agrega `--guardar claude`, `--guardar codex` o `--guardar ambos` a cualquiera de los dos comandos anteriores. Esto registra el servidor `moodle` y reemplaza su configuración anterior en el cliente elegido. Si el cliente no está instalado o falla la configuración, se muestra el token para que puedas seguir el paso 2. Para probar con un ejecutable local, agrega `--local-cmd RUTA`.
+Introduce tus datos o agrega `--navegador` para iniciar sesión en el navegador. Usa el token que imprime el comando para configurar tu cliente en el paso 2.
 
 ## Paso 2. Configura tu cliente
 
