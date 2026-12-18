@@ -181,11 +181,11 @@ def _safe_name(value):
 
 @mcp.tool()
 def descargar(fileurl: str, subcarpeta: str | None = None, carpeta: str | None = None) -> str:
-    """Guarda un archivo de Moodle y devuelve su ruta local.
-
-    Usa carpeta para la ruta absoluta elegida por el usuario dentro de su carpeta de usuario
-    (acepta ~). Si se indica subcarpeta, se crea dentro de la carpeta de destino.
-    """
+    r"""Guarda un archivo de Moodle. Usa carpeta para la ruta absoluta elegida por el usuario.
+    Usa ~ (~/Desktop/Cursos, ~/Documents) en vez de adivinar C:\Users\...
+    En Windows, el Escritorio o Documentos pueden estar en ~/OneDrive. Si la carpeta no existe
+    y el usuario no indicó una ruta exacta, prueba allí antes de descargar (p. ej. ~/OneDrive/Escritorio).
+    Indica siempre al usuario la ruta final devuelta."""
     site, token = _config()
     origin = httpx.URL(site)
     try:
