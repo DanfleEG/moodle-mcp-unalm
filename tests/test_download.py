@@ -11,6 +11,8 @@ def config(monkeypatch, tmp_path):
     monkeypatch.setenv("MOODLE_URL", "https://moodle.example")
     monkeypatch.setenv("MOODLE_TOKEN", "fake-token")
     monkeypatch.setenv("MOODLE_DOWNLOAD_DIR", str(tmp_path))
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path / "home"))
 
 
 @pytest.mark.parametrize("name", ["CON", "NUL.txt", "com1"])
@@ -48,6 +50,37 @@ def test_sanitizes_download_path_and_preserves_query(tmp_path):
     assert expected.read_bytes() == b"file"
     assert dict(request.call_args.args[1].params) == {"forcedownload": "1", "token": "fake-token"}
     assert request.call_args.kwargs["follow_redirects"] is False
+
+
+@pytest.mark.parametrize("subcarpeta", [None, "Estadística"])
+def test_download_to_user_folder(tmp_path, subcarpeta):
+    folder = tmp_path / "home" / "OneDrive" / "Desktop" / "Cursos"
+    carpeta = "~/OneDrive/Desktop/Cursos" if subcarpeta else str(folder)
+    with patch("moodle_mcp.httpx.request", return_value=httpx.Response(200, content=b"file")):
+        path = descargar("https://moodle.example/notas.pdf", subcarpeta, carpeta=carpeta)
+    expected = folder / (subcarpeta or "") / "notas.pdf"
+    assert path == str(expected)
+    assert expected.read_bytes() == b"file"
+
+
+@pytest.mark.parametrize("carpeta, subcarpeta", [
+    ("~/../fuera", None),
+    ("~/Documentos/aPpDaTa/Cursos", None),
+    ("~/Documentos/.oculta/Cursos", None),
+    ("~", "AppData"),
+])
+def test_rejects_unsafe_download_folder(carpeta, subcarpeta):
+    with patch("moodle_mcp.httpx.request") as request:
+        with pytest.raises(ValueError, match="dentro de tu carpeta de usuario"):
+            descargar("https://moodle.example/notas.pdf", subcarpeta, carpeta=carpeta)
+        request.assert_not_called()
+
+
+def test_rejects_relative_download_folder():
+    with patch("moodle_mcp.httpx.request") as request:
+        with pytest.raises(ValueError, match="ruta absoluta"):
+            descargar("https://moodle.example/notas.pdf", carpeta="Cursos")
+        request.assert_not_called()
 
 
 @pytest.mark.parametrize("content", [b"original", b"nuevo"])
