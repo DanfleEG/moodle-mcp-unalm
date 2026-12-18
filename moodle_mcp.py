@@ -180,8 +180,12 @@ def _safe_name(value):
 
 
 @mcp.tool()
-def descargar(fileurl: str, subcarpeta: str | None = None) -> str:
-    """Guarda un archivo de Moodle y devuelve su ruta local."""
+def descargar(fileurl: str, subcarpeta: str | None = None, carpeta: str | None = None) -> str:
+    """Guarda un archivo de Moodle y devuelve su ruta local.
+
+    Usa carpeta para la ruta absoluta elegida por el usuario dentro de su carpeta de usuario
+    (acepta ~). Si se indica subcarpeta, se crea dentro de la carpeta de destino.
+    """
     site, token = _config()
     origin = httpx.URL(site)
     try:
@@ -192,10 +196,21 @@ def descargar(fileurl: str, subcarpeta: str | None = None) -> str:
         raise ValueError("La URL de descarga debe pertenecer al mismo origen que MOODLE_URL.")
 
     filename = _safe_name(unquote(url.raw_path.split(b"?", 1)[0].rsplit(b"/", 1)[-1].decode("ascii")))
-    root = Path(os.environ.get("MOODLE_DOWNLOAD_DIR", "~/Downloads/moodle")).expanduser().resolve()
+    base = carpeta if carpeta is not None else os.environ.get("MOODLE_DOWNLOAD_DIR", "~/Downloads/moodle")
+    root = Path(base).expanduser()
+    if carpeta is not None and not root.is_absolute():
+        raise ValueError("La carpeta debe ser una ruta absoluta.")
+    root = root.resolve()
     directory = root / _safe_name(subcarpeta) if subcarpeta else root
-    if not directory.resolve().is_relative_to(root):
-        raise ValueError("La subcarpeta debe estar dentro de MOODLE_DOWNLOAD_DIR.")
+    resolved = directory.resolve()
+    if not resolved.is_relative_to(root):
+        raise ValueError("La subcarpeta debe estar dentro de la carpeta de descarga.")
+    if carpeta is not None:
+        home = Path.home().resolve()
+        if not root.is_relative_to(home) or any(
+            part.startswith(".") or part.lower() == "appdata" for part in resolved.relative_to(home).parts
+        ):
+            raise ValueError("La carpeta debe estar dentro de tu carpeta de usuario y no en AppData ni en carpetas ocultas.")
     response = _request("GET", url.copy_set_param("token", token))
     if "json" in response.headers.get("content-type", "").lower():
         try:

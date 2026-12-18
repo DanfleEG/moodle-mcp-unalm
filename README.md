@@ -87,7 +87,7 @@ uvx --python 3.14 --from git+https://github.com/DanfleEG/moodle-mcp-unalm moodle
 
 Abre Claude Desktop, o reinicia Claude Code o Codex CLI (en Claude Code también puedes usar `/mcp` para reconectar). Pide: «Usa `estado()` para comprobar la conexión con Moodle».
 
-Las descargas se guardan en `~/Downloads/moodle`. Puedes pedir una subcarpeta dentro de ella («guárdalo en la subcarpeta Estadística»), pero no otra carpeta, como el Escritorio. Para cambiar la carpeta base, configura `MOODLE_DOWNLOAD_DIR` en el entorno del servidor MCP.
+Por defecto, las descargas se guardan en `~/Downloads/moodle`. Puedes pedir una subcarpeta dentro de ella («guárdalo en la subcarpeta Estadística»). También puedes pedir cualquier carpeta dentro de tu carpeta de usuario (Escritorio, Documentos, etc.), por ejemplo «guárdalo en `C:\Users\tu_usuario\Desktop\Cursos`». Se excluyen `AppData` y las carpetas ocultas. Para cambiar la carpeta base predeterminada, configura `MOODLE_DOWNLOAD_DIR` en el entorno del servidor MCP.
 
 ## Actualizar
 
