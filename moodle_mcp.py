@@ -183,8 +183,8 @@ def _safe_name(value):
 def descargar(fileurl: str, subcarpeta: str | None = None, carpeta: str | None = None) -> str:
     r"""Guarda un archivo de Moodle. Usa carpeta para la ruta absoluta elegida por el usuario.
     Usa ~ (~/Desktop/Cursos, ~/Documents) en vez de adivinar C:\Users\...
-    En Windows, el Escritorio o Documentos pueden estar en ~/OneDrive. Si la carpeta no existe
-    y el usuario no indicó una ruta exacta, prueba allí antes de descargar (p. ej. ~/OneDrive/Escritorio).
+    En Windows, si el usuario dice solo Escritorio o Documentos sin ruta,
+    pregúntale la ruta exacta (puede estar en ~/OneDrive).
     Indica siempre al usuario la ruta final devuelta."""
     site, token = _config()
     origin = httpx.URL(site)
